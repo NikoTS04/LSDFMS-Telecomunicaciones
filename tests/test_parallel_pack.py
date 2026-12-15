@@ -38,8 +38,9 @@ class ParallelPackTest(unittest.TestCase):
                                main, *map(str, args)], capture_output=True, text=True, timeout=30)
 
     def fixture(self, directory):
+        """Crea F_1, F_3 y F_10; el resultado esperado es el único F_1.dat con todos los activos."""
         directory.mkdir()
-        expected = {}
+        expected = bytearray()
         rng = random.Random(42)
         for file_id in (1, 3, 10):
             raw = bytearray()
@@ -52,19 +53,20 @@ class ParallelPackTest(unittest.TestCase):
                 if not deleted:
                     active.extend(record)
             (directory / f"F_{file_id}.dat").write_bytes(raw)
-            expected[f"F_{file_id}.dat"] = bytes(active)
-        return expected
+            expected.extend(active)
+        return bytes(expected)
 
     def verify(self, directory, expected):
+        """El dataset es un solo F_1.dat con ``expected`` y el índice apunta solo a él."""
+        self.assertEqual(sorted(path.name for path in directory.glob("F_*.dat")), ["F_1.dat"])
+        self.assertEqual((directory / "F_1.dat").read_bytes(), expected)
         entries = []
-        for name, active in expected.items():
-            self.assertEqual((directory / name).read_bytes(), active)
-            offset = 0
-            while offset < len(active):
-                deleted, length, key, _ = HEADER.unpack_from(active, offset)
-                self.assertEqual(deleted, 0)
-                entries.append((key, int(Path(name).stem[2:]), offset))
-                offset += 21 + length
+        offset = 0
+        while offset < len(expected):
+            deleted, length, key, _ = HEADER.unpack_from(expected, offset)
+            self.assertEqual(deleted, 0)
+            entries.append((key, 1, offset))
+            offset += 21 + length
         self.assertEqual(list(ENTRY.iter_unpack(
             (directory / "index_phone.idx").read_bytes())), sorted(entries))
         self.assertFalse((directory / ".lsdfms-maintenance").exists())
@@ -90,7 +92,7 @@ class ParallelPackTest(unittest.TestCase):
                 result = self.java("pack-parallel", dataset, workers)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(int(result.stdout.strip().split("\t")[3]), 0)
-                self.assertFalse(list(dataset.glob("*.tmp")))
+                self.assertFalse(list(dataset.glob(".lsdfms-pack-*")))
         self.assertEqual({path.name: path.read_bytes() for path in source.glob("*.dat")}, pristine)
 
     def test_empty_all_deleted_and_no_deleted(self):
@@ -101,8 +103,39 @@ class ParallelPackTest(unittest.TestCase):
         (dataset / "F_8.dat").write_bytes(HEADER.pack(0, 1, 7, 5) + b"x")
         result = self.java("pack-parallel", dataset, 8)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.verify(dataset, {"F_1.dat": b"", "F_2.dat": b"",
-                              "F_8.dat": HEADER.pack(0, 1, 7, 5) + b"x"})
+        self.verify(dataset, HEADER.pack(0, 1, 7, 5) + b"x")
+
+    def test_sparse_ids_without_f1_and_single_file_with_many_workers(self):
+        dataset = self.root / "sparse"
+        dataset.mkdir()
+        first = HEADER.pack(0, 2, 5, 1) + b"ab"
+        second = HEADER.pack(0, 3, 9, 2) + b"cde"
+        (dataset / "F_2.dat").write_bytes(HEADER.pack(1, 1, 5, 0) + b"x" + first)
+        (dataset / "F_8.dat").write_bytes(second)
+        result = self.java("pack-parallel", dataset, 4)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.verify(dataset, first + second)
+        # Un solo archivo reparte rangos entre todos los trabajadores y da los mismos bytes.
+        single = self.root / "single"
+        self.fixture(single)
+        (single / "F_3.dat").unlink()
+        (single / "F_10.dat").unlink()
+        raw_size = (single / "F_1.dat").stat().st_size
+        sequential = self.root / "single-seq"
+        shutil.copytree(single, sequential)
+        self.assertEqual(self.java("pack", sequential).returncode, 0)
+        packed = (sequential / "F_1.dat").read_bytes()
+        self.assertLess(len(packed), raw_size)
+        for workers in (2, 5, 16):
+            with self.subTest(workers=workers):
+                dataset = self.root / f"single-{workers}"
+                shutil.copytree(single, dataset)
+                result = self.java("pack-parallel", dataset, workers)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((dataset / "F_1.dat").read_bytes(), packed)
+                self.assertEqual((dataset / "index_phone.idx").read_bytes(),
+                                 (sequential / "index_phone.idx").read_bytes())
+                self.assertFalse(list(dataset.glob(".lsdfms-pack-*")))
 
     def test_all_files_deleted_produces_empty_index(self):
         dataset = self.root / "deleted"
@@ -112,7 +145,7 @@ class ParallelPackTest(unittest.TestCase):
         result = self.java("pack-parallel", dataset, 8)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "PACK_PARALLEL\t48\t0\t48\t0")
-        self.verify(dataset, {"F_1.dat": b"", "F_5.dat": b""})
+        self.verify(dataset, b"")
         self.assertEqual((dataset / "index_phone.idx").stat().st_size, 0)
 
     def test_corrupt_preflight_and_pending_maintenance(self):
@@ -178,8 +211,8 @@ class ParallelPackTest(unittest.TestCase):
         self.assertEqual({path.name: path.read_bytes() for path in dataset.glob("*.dat")}, before)
 
     def test_real_crash_and_cross_mode_recovery(self):
-        for phase, recovery in (("before", "recover"), ("after", "recover-parallel"),
-                                ("index", "recover-parallel")):
+        for phase, recovery in (("merge", "recover-parallel"), ("before", "recover"),
+                                ("after", "recover-parallel"), ("index", "recover-parallel")):
             with self.subTest(phase=phase):
                 dataset = self.root / phase
                 expected = self.fixture(dataset)
@@ -206,3 +239,4 @@ class ParallelPackTest(unittest.TestCase):
                 result = self.java(*args)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.verify(dataset, expected)
+                self.assertFalse(list(dataset.glob(".lsdfms-pack-*")))

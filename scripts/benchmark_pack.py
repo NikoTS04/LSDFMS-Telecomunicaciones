@@ -27,8 +27,12 @@ def digest_file(path):
     return digest.hexdigest()
 
 
-def expected_active(path):
-    """Oráculo independiente, memoria acotada incluso para payloads grandes."""
+def expected_active(path, merged=None):
+    """Oráculo independiente, memoria acotada incluso para payloads grandes.
+
+    Si se pasa ``merged`` (un hash), también recibe los registros activos en orden, de modo que
+    tras recorrer los archivos por fileId resume el único archivo que debe producir PACK.
+    """
     digest = hashlib.sha256()
     active = deleted = size = 0
     total = path.stat().st_size
@@ -44,12 +48,16 @@ def expected_active(path):
                 deleted += 1
             else:
                 digest.update(header)
+                if merged is not None:
+                    merged.update(header)
                 remaining = length
                 while remaining:
                     block = stream.read(min(remaining, 1024 * 1024))
                     if not block:
                         raise ValueError(f"Payload truncado: {path}")
                     digest.update(block)
+                    if merged is not None:
+                        merged.update(block)
                     remaining -= len(block)
                 active += 1
                 size += HEADER.size + length
@@ -75,12 +83,16 @@ def main():
     if (dataset / ".lsdfms-maintenance").exists():
         parser.error("Recuperar primero el dataset fuente")
     manifest = json.loads((dataset / "manifest.json").read_text())
-    sources = sorted(dataset.glob("F_*.dat"))
+    # Orden numérico por fileId: es el orden en que PACK concatena los activos.
+    sources = sorted(dataset.glob("F_*.dat"), key=lambda path: int(path.stem[2:]))
     if not sources or any(path.is_symlink() or not path.is_file() for path in sources):
         parser.error("Se requieren fuentes regulares, no enlaces")
     if not (args.classes / "com/hpc/lsdfms/Main.class").is_file():
         parser.error("Compilar primero con make build")
-    expected = {path.name: expected_active(path) for path in sources}
+    merged_digest = hashlib.sha256()
+    expected = {path.name: expected_active(path, merged_digest) for path in sources}
+    merged_expected = {"sha256": merged_digest.hexdigest(),
+                       "bytes": sum(record["bytes"] for record in expected.values())}
     source_hashes = {path.name: digest_file(path) for path in sources}
     before = sum(path.stat().st_size for path in sources)
     after = sum(record["bytes"] for record in expected.values())
@@ -102,7 +114,8 @@ def main():
             for key, value in vars(args).items() if key != "resume"},
         "scope": "Wall JVM: bloqueo, preflight, compactación/validación/force, reemplazos, INDEX y cierre",
         "cache": "Sin vaciar caché SO; copias frescas antes de cada ejecución, fuera del reloj",
-        "source_sha256": source_hashes, "expected_active": expected, "commands": {},
+        "source_sha256": source_hashes, "expected_active": expected,
+        "expected_merged": merged_expected, "commands": {},
         "resource_measurement": "wait4 por PID" if hasattr(os, "wait4") else "GNU time si disponible",
         "java_source_sha256": {
             str(path.relative_to(ROOT)): digest_file(path) for path in sorted((ROOT / "src").rglob("*.java"))},
@@ -127,14 +140,14 @@ def main():
         phase = "warmup" if iteration < args.warmups else "measured"
         repetition = iteration + 1 if phase == "warmup" else iteration - args.warmups + 1
         for engine, workers in (("sequential", 1), ("parallel", args.workers)):
-            plan.append((engine, min(workers, len(sources)), phase, repetition))
+            plan.append((engine, workers, phase, repetition))
     archive = None
     if args.resume:
         if (output / "summary.json").exists():
             parser.error("La serie ya está completa")
         previous = json.loads((output / "metadata.json").read_text())
         for key in ("config", "source_sha256", "expected_active", "java_source_sha256",
-                    "class_sha256", "platform", "python", "logical_cpus", "jdk"):
+                    "expected_merged", "class_sha256", "platform", "python", "logical_cpus", "jdk"):
             if previous.get(key) != metadata.get(key):
                 parser.error(f"No se puede reanudar: cambió {key}")
         with (output / "runs.csv").open(newline="") as stream:
@@ -230,14 +243,16 @@ def main():
                         baseline = validation["sha256"]
                     if validation["sha256"] != baseline:
                         raise ValueError("Índices distintos entre motores")
-                    for name, record in expected.items():
-                        if ((target / name).stat().st_size != record["bytes"]
-                                or digest_file(target / name) != record["sha256"]):
-                            raise ValueError(f"Los activos cambiaron en {name}")
+                    # PACK deja un único F_1.dat con todos los activos en orden (fileId, offset).
+                    if sorted(path.name for path in target.glob("F_*.dat")) != ["F_1.dat"]:
+                        raise ValueError("PACK debe dejar exactamente un F_1.dat")
+                    if ((target / "F_1.dat").stat().st_size != merged_expected["bytes"]
+                            or digest_file(target / "F_1.dat") != merged_expected["sha256"]):
+                        raise ValueError("Los activos cambiaron en el archivo unificado F_1.dat")
                     if ((target / ".lsdfms-maintenance").exists()
                             or list(target.glob("*.tmp"))):
                         raise ValueError("Mantenimiento no finalizado")
-                    row = {"engine": engine, "workers": min(workers, len(sources)),
+                    row = {"engine": engine, "workers": workers,
                            "phase": phase, "repetition": repetition, "seconds": seconds,
                            **usage, "bytes_before": before, "bytes_after": after,
                            "reclaimed": before - after, "active": active, "index_sha256": baseline}
@@ -268,7 +283,7 @@ def main():
         "results": summary, "source_unchanged": True, "bytes_before": before, "bytes_after": after,
         "reclaimed": before - after, "active": active, "deleted_removed": deleted,
         "index_sha256": baseline, "sampled_references_per_run": min(active, args.samples),
-        "active_content": "SHA-256 completo por archivo contra oráculo Python",
+        "active_content": "SHA-256 completo del F_1.dat unificado contra oráculo Python",
         "resumed": bool(metadata.get("resumptions"))
     }, indent=2) + "\n")
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")

@@ -185,7 +185,7 @@ def main():
                 if validation["sha256"] != baseline:
                     raise ValueError("El índice difiere del baseline")
                 row = {"engine": engine, "requested_workers": workers,
-                       "effective_workers": min(workers, len(sources)) if engine == "parallel" else 1,
+                       "effective_workers": workers if engine == "parallel" else 1,
                        "phase": phase, "repetition": repetition, "seconds": seconds,
                        **usage, "sha256": baseline, "entries": validation["entries"]}
                 rows.append(row)

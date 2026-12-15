@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +18,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class DatasetAccess implements AutoCloseable {
     public static final String LOCK_NAME = ".lsdfms.lock";
     public static final String MAINTENANCE_NAME = ".lsdfms-maintenance";
+    /** Temporal del marcador de commit; PACK lo elimina al recuperar. */
+    public static final String MAINTENANCE_COMMIT_TEMP = ".lsdfms-maintenance-commit.tmp";
+    private static final String PACK_BEGIN = "LSDFMS PACK v1\n";
+    private static final String PACK_COMMIT = "LSDFMS PACK v2 COMMIT\n";
     // Evita abrir/cerrar otro descriptor del mismo lock en esta JVM: en POSIX
     // cerrar un descriptor puede liberar locks adquiridos por otro del proceso.
     private static final Set<Path> OWNED = ConcurrentHashMap.newKeySet();
@@ -83,14 +88,66 @@ public final class DatasetAccess implements AutoCloseable {
         requireReady();
         try (FileChannel state = FileChannel.open(marker(), StandardOpenOption.CREATE_NEW,
                 StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
-            ByteBuffer bytes = StandardCharsets.UTF_8.encode("LSDFMS PACK v1\n");
-            while (bytes.hasRemaining()) {
-                if (state.write(bytes) <= 0) {
-                    throw new IOException("Escritura del marcador sin progreso");
-                }
-            }
+            write(state, PACK_BEGIN);
+        }
+        syncDirectory();
+    }
+
+    /**
+     * Pasa el marcador a la fase COMMIT: desde aquí PACK ya no se rehace desde cero sino que se
+     * completa el intercambio. El contenido nuevo se escribe en un temporal y reemplaza al
+     * marcador de forma atómica, de modo que siempre hay un marcador completo.
+     */
+    public void commitMaintenance() throws IOException {
+        replaceMarker(PACK_COMMIT);
+    }
+
+    /** Devuelve el marcador a la fase inicial cuando la recuperación rehace PACK desde cero. */
+    public void restartMaintenance() throws IOException {
+        replaceMarker(PACK_BEGIN);
+    }
+
+    private void replaceMarker(String content) throws IOException {
+        requireRecovery();
+        Path temporary = directory.resolve(MAINTENANCE_COMMIT_TEMP);
+        Files.deleteIfExists(temporary);
+        try (FileChannel state = FileChannel.open(temporary, StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+            write(state, content);
             state.force(true);
         }
+        try {
+            Files.move(temporary, marker(), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+        syncDirectory();
+    }
+
+    /** {@code true} si el marcador ya está en la fase COMMIT de PACK. */
+    public boolean isCommitted() throws IOException {
+        requireRecovery();
+        return PACK_COMMIT.equals(new String(Files.readAllBytes(marker()), StandardCharsets.UTF_8));
+    }
+
+    /** Fuerza a disco las entradas del directorio cuando la plataforma lo permite. */
+    public void syncDirectory() {
+        try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            channel.force(true);
+        } catch (IOException | RuntimeException ignored) {
+            // Algunas plataformas no permiten abrir directorios; el marcador ya fue forzado.
+        }
+    }
+
+    private static void write(FileChannel state, String text) throws IOException {
+        ByteBuffer bytes = StandardCharsets.UTF_8.encode(text);
+        while (bytes.hasRemaining()) {
+            if (state.write(bytes) <= 0) {
+                throw new IOException("Escritura del marcador sin progreso");
+            }
+        }
+        state.force(true);
     }
 
     public void finishMaintenance() throws IOException {

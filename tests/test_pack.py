@@ -60,23 +60,24 @@ class PackTest(unittest.TestCase):
                 self.assertEqual(deleted, 0)
                 expected.append((key, int(path.stem[2:]), offset))
                 offset += 21 + length
+        self.assertEqual({entry[1] for entry in expected} - {1}, set())
         index = (self.directory / "index_phone.idx").read_bytes()
         self.assertEqual(list(ENTRY.iter_unpack(index)), sorted(expected))
 
     def test_pack_exact_bytes_order_and_idempotence(self):
         rng = random.Random(20)
-        expected = {}
+        expected = b""
         for file_id in (1, 3, 10):
-            expected[file_id] = self.records(file_id, [
+            expected += self.records(file_id, [
                 (rng.randrange(4) == 0, rng.randrange(8), rng.randbytes(rng.randrange(150)))
                 for _ in range(100)])
         before = sum(path.stat().st_size for path in self.directory.glob("F_*.dat"))
         result = self.java("pack", self.directory)
         self.assertEqual(result.returncode, 0, result.stderr)
-        after = sum(map(len, expected.values()))
+        after = len(expected)
         self.assertIn(f"PACK\t{before}\t{after}\t{before-after}\t", result.stdout)
-        for file_id, content in expected.items():
-            self.assertEqual((self.directory / f"F_{file_id}.dat").read_bytes(), content)
+        self.assertEqual(sorted(path.name for path in self.directory.glob("F_*.dat")), ["F_1.dat"])
+        self.assertEqual((self.directory / "F_1.dat").read_bytes(), expected)
         self.verify_index()
         index = (self.directory / "index_phone.idx").read_bytes()
         self.assertFalse((self.directory / ".lsdfms-maintenance").exists())
@@ -93,7 +94,8 @@ class PackTest(unittest.TestCase):
         self.records(2, [(1, 7, b"payload")])
         result = self.java("pack", self.directory)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.directory / "F_2.dat").read_bytes(), b"")
+        self.assertEqual(sorted(path.name for path in self.directory.glob("F_*.dat")), ["F_1.dat"])
+        self.assertEqual((self.directory / "F_1.dat").read_bytes(), b"")
         self.verify_index()
 
     def test_corrupt_preflight_preserves_existing_index(self):
@@ -115,13 +117,48 @@ class PackTest(unittest.TestCase):
         self.assertEqual(self.java("inspect", self.directory).returncode, 0)
         orphan = self.directory / ".lsdfms-pack-orphan.tmp"
         orphan.write_bytes(b"not trusted")
+        legacy = self.directory / ".lsdfms-pack-F_1-legacy.tmp"
+        legacy.write_bytes(b"old naming, not ours")
+        # Parciales y unificado de una corrida previa de PACK sí son propios y se descartan.
+        stale = [self.directory / ".lsdfms-pack-part-0-stale.tmp",
+                 self.directory / ".lsdfms-pack-merged.tmp"]
+        for path in stale:
+            path.write_bytes(b"partial output")
         result = self.java("recover", self.directory)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.directory / "F_1.dat").read_bytes(), expected)
         self.assertEqual(orphan.read_bytes(), b"not trusted")
+        self.assertEqual(legacy.read_bytes(), b"old naming, not ours")
+        self.assertFalse(any(path.exists() for path in stale))
         self.verify_index()
         self.assertEqual(self.java("search", self.directory, 7).returncode, 0)
         self.assertEqual(self.java("recover", self.directory).returncode, 1)
+
+    def test_recover_after_commit_finishes_the_swap(self):
+        # COMMIT con el unificado pendiente: se borran F_2/F_8 y el unificado pasa a ser F_1.
+        self.records(2, [(0, 5, b"old-two")])
+        self.records(8, [(1, 6, b"old-eight")])
+        merged = HEADER.pack(0, 3, 5, 1735689600000) + b"new"
+        (self.directory / ".lsdfms-pack-merged.tmp").write_bytes(merged)
+        (self.directory / ".lsdfms-maintenance").write_text("LSDFMS PACK v2 COMMIT\n")
+        self.assertEqual(self.java("search", self.directory, 5).returncode, 1)
+        result = self.java("recover", self.directory)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in self.directory.glob("F_*.dat")), ["F_1.dat"])
+        self.assertEqual((self.directory / "F_1.dat").read_bytes(), merged)
+        self.assertFalse(list(self.directory.glob(".lsdfms-pack-*")))
+        self.assertFalse((self.directory / ".lsdfms-maintenance").exists())
+        self.verify_index()
+
+    def test_recover_after_commit_without_merged_and_originals_present_redoes_pack(self):
+        expected = self.records(1, [(1, 7, b"old"), (0, 7, b"keep")])
+        expected += self.records(3, [(0, 8, b"second")])
+        (self.directory / ".lsdfms-maintenance").write_text("LSDFMS PACK v2 COMMIT\n")
+        result = self.java("recover", self.directory)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.directory / "F_1.dat").read_bytes(), expected)
+        self.assertFalse((self.directory / "F_3.dat").exists())
+        self.verify_index()
 
     @unittest.skipIf(fcntl is None, "Requiere record locks POSIX")
     def test_exclusive_lock_between_processes(self):
@@ -149,10 +186,12 @@ class PackTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_real_process_termination_and_recovery(self):
-        for phase in ("before", "after"):
+        for phase in ("merge", "before", "after", "index"):
             with self.subTest(phase=phase):
+                for stale in self.directory.glob("*"):
+                    stale.unlink()
                 expected = self.records(1, [(1, 7, b"old"), (0, 7, b"keep")])
-                self.records(3, [(0, 8, b"second")])
+                expected += self.records(3, [(0, 8, b"second")])
                 self.assertEqual(self.java("index", self.directory).returncode, 0)
                 process = subprocess.Popen([
                     "java", "-cp", self.classes.name, "com.hpc.lsdfms.core.PackCrashProbe",
@@ -174,6 +213,8 @@ class PackTest(unittest.TestCase):
                 self.assertEqual(self.java("index", self.directory).returncode, 1)
                 self.assertEqual(self.java("search", self.directory, 7).returncode, 1)
                 self.assertEqual(self.java("recover", self.directory).returncode, 0)
+                self.assertEqual(sorted(p.name for p in self.directory.glob("F_*.dat")), ["F_1.dat"])
                 self.assertEqual((self.directory / "F_1.dat").read_bytes(), expected)
+                self.assertFalse(list(self.directory.glob(".lsdfms-pack-*")))
                 self.verify_index()
                 self.assertEqual(self.java("search", self.directory, 7).returncode, 0)

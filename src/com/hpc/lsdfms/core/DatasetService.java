@@ -84,7 +84,7 @@ public final class DatasetService implements AutoCloseable {
     private final RecordWriter writer;
     private final SequentialEngine engine;
     private final Path marker;
-    private final int files;
+    private int files;
     private final SyncQueue<Request> queue;
     private final ReadWriteGuard guard = new ReadWriteGuard();
     private final MaintenanceWorker worker;
@@ -465,6 +465,7 @@ public final class DatasetService implements AutoCloseable {
                 delta.clear();
                 totalRecords = stats.activeRecords();
                 deletedRecords = 0;
+                files = DatasetFiles.find(access.directory()).size(); // PACK deja un único F_1.dat.
                 needsRecover = false;
                 maintenanceError = null;
                 lastMaintenance = new LastMaintenance(System.currentTimeMillis(), durationMs,

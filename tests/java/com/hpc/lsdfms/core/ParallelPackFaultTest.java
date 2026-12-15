@@ -9,6 +9,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,6 +26,9 @@ public final class ParallelPackFaultTest {
             Path directory = fixture(Path.of(args[0]), mode, files);
             byte[] original = Files.readAllBytes(directory.resolve("F_1.dat"));
             byte[] packed = Arrays.copyOfRange(original, 24, original.length);
+            byte[] unified = repeat(packed, files);
+            boolean postCommit = List.of("before", "after", "atomic", "index", "scan").contains(mode);
+            boolean swapPending = "before".equals(mode) || "atomic".equals(mode);
             CountDownLatch entered = new CountDownLatch(2);
             AtomicBoolean cancelled = new AtomicBoolean();
             SequentialEngine.Operations operations = new SequentialEngine.Operations() {
@@ -100,11 +104,18 @@ public final class ParallelPackFaultTest {
             if ("copy".equals(mode)) {
                 check(cancelled.get(), "Espera al trabajador cancelado");
             }
-            noWorkersOrTemporaries(directory);
+            noWorkersOrTemporaries(directory, swapPending);
             for (int id = 1; id <= files; id++) {
-                byte[] actual = Files.readAllBytes(directory.resolve("F_" + id + ".dat"));
-                check(Arrays.equals(actual, original) || Arrays.equals(actual, packed),
-                        "Solo original completo o compactado completo, nunca parcial");
+                Path file = directory.resolve("F_" + id + ".dat");
+                if (id > 1) {
+                    check(Files.exists(file) != postCommit, "Solo se borran originales tras el COMMIT");
+                    continue;
+                }
+                byte[] actual = Files.readAllBytes(file);
+                check(Arrays.equals(actual, original) || Arrays.equals(actual, unified),
+                        "Solo original completo o unificado completo, nunca parcial");
+                check(Arrays.equals(actual, unified) == (postCommit && !swapPending),
+                        "F_1 cambia solo al mover el unificado");
             }
             // Incluso un índice antiguo restaurado manualmente queda bloqueado.
             Files.write(directory.resolve(SequentialEngine.INDEX_NAME),
@@ -120,12 +131,13 @@ public final class ParallelPackFaultTest {
             } else {
                 new ParallelEngine(2).recover(directory);
             }
-            for (int id = 1; id <= files; id++) {
-                check(Arrays.equals(Files.readAllBytes(directory.resolve("F_" + id + ".dat")), packed),
-                        "Activos intactos tras recuperar");
+            check(Arrays.equals(Files.readAllBytes(directory.resolve("F_1.dat")), unified),
+                    "Activos intactos y unificados tras recuperar");
+            for (int id = 2; id <= files; id++) {
+                check(!Files.exists(directory.resolve("F_" + id + ".dat")), "Solo queda F_1.dat");
             }
             check(new BinaryIndexSearch().search(directory, 7, (id, offset, record) -> {
-                check(offset == 0, "Offset reconstruido");
+                check(id == 1 && offset % packed.length == 0, "Offset reconstruido");
             }) == files, "Todas las coincidencias");
             check(!Files.exists(directory.resolve(DatasetAccess.MAINTENANCE_NAME)), "Fin de recovery");
             noWorkersOrTemporaries(directory);
@@ -152,8 +164,8 @@ public final class ParallelPackFaultTest {
                         throw new InterruptedIOException("Cancelada");
                     }
                     try (var files = Files.list(directory)) {
-                        check(files.filter(path -> path.toString().endsWith(".tmp")).count() <= 2,
-                                "Temporales simultáneos limitados por trabajadores");
+                        check(files.filter(path -> path.toString().endsWith(".tmp")).count() <= 5,
+                                "Un parcial por rango, nunca más");
                     }
                     SequentialEngine.Operations.super.compact(source, temporary);
                 } finally {
@@ -213,12 +225,29 @@ public final class ParallelPackFaultTest {
         return directory;
     }
 
+    private static byte[] repeat(byte[] bytes, int times) {
+        byte[] out = new byte[bytes.length * times];
+        for (int i = 0; i < times; i++) {
+            System.arraycopy(bytes, 0, out, i * bytes.length, bytes.length);
+        }
+        return out;
+    }
+
     private static void noWorkersOrTemporaries(Path directory) throws IOException {
+        noWorkersOrTemporaries(directory, false);
+    }
+
+    /** Tras un fallo posterior al COMMIT el unificado pendiente es el único temporal permitido. */
+    private static void noWorkersOrTemporaries(Path directory, boolean mergedPending)
+            throws IOException {
         check(Thread.getAllStackTraces().keySet().stream().noneMatch(thread -> thread.isAlive()
                 && (thread.getName().startsWith("lsdfms-pack-")
                         || thread.getName().startsWith("lsdfms-index-"))), "Sin trabajadores vivos");
         try (var paths = Files.list(directory)) {
-            check(paths.noneMatch(path -> path.toString().endsWith(".tmp")), "Sin temporales propios");
+            check(paths.noneMatch(path -> path.toString().endsWith(".tmp")
+                    && !(mergedPending
+                            && path.getFileName().toString().equals(".lsdfms-pack-merged.tmp"))),
+                    "Sin temporales propios");
         }
     }
 

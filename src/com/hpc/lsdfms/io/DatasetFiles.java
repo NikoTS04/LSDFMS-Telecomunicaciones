@@ -19,6 +19,15 @@ public final class DatasetFiles {
     private DatasetFiles() { }
 
     public static List<Source> list(Path directory) throws IOException {
+        List<Source> sources = find(directory);
+        if (sources.isEmpty()) {
+            throw new IOException("No hay archivos F_<id>.dat en " + directory);
+        }
+        return sources;
+    }
+
+    /** Como {@link #list} pero devuelve una lista vacía si no hay fuentes (recuperación de PACK). */
+    public static List<Source> find(Path directory) throws IOException {
         List<Source> sources = new ArrayList<>();
         try (Stream<Path> paths = Files.list(directory)) {
             for (Path path : paths.toList()) {
@@ -35,9 +44,6 @@ public final class DatasetFiles {
                     throw new IOException("fileId fuera de int32: " + path, e);
                 }
             }
-        }
-        if (sources.isEmpty()) {
-            throw new IOException("No hay archivos F_<id>.dat en " + directory);
         }
         sources.sort(Comparator.comparingInt(Source::id));
         return sources;
