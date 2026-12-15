@@ -96,8 +96,9 @@ java -cp build/classes com.hpc.lsdfms.Main pack data
 java -cp build/classes com.hpc.lsdfms.Main recover data
 ```
 
-`pack` elimina físicamente los borrados, conserva los bytes/orden de los activos
-y reconstruye INDEX automáticamente. Imprime bytes antes/después/recuperados y
+`pack` elimina físicamente los borrados, conserva los bytes/orden de los activos,
+fusiona el resultado en un único `F_1.dat` (los demás `F_n.dat` desaparecen) y
+reconstruye INDEX automáticamente. Imprime bytes antes/después/recuperados y
 activos. Repetirlo sin nuevos borrados recupera cero bytes.
 
 Todas las operaciones (incluidas búsquedas e inspección) usan `.lsdfms.lock`;
@@ -106,7 +107,9 @@ El marcador persistente `.lsdfms-maintenance` bloquea INDEX y búsquedas hasta
 completar la recuperación. `inspect` permite diagnosticar bajo exclusión.
 
 Ante fallo, corregir espacio/permisos/datos y ejecutar `recover`; no quitar el
-marcador manualmente. El reemplazo es atómico por archivo, no por dataset.
+marcador manualmente. El marcador registra la fase: antes del COMMIT no cambió nada visible,
+así que `recover` descarta los temporales y rehace PACK; tras el COMMIT el `F_1.dat` unificado
+ya está completo y verificado, y `recover` solo termina el intercambio y reindexa.
 Los temporales de una caída abrupta no se reutilizan ni se borran automáticamente.
 Ver [procedimiento, garantías y límites](docs/sprint-2.md).
 
@@ -116,8 +119,8 @@ Ver [procedimiento, garantías y límites](docs/sprint-2.md).
 java -Xmx1g -cp build/classes com.hpc.lsdfms.Main index-parallel data 4
 ```
 
-Acepta 1–256 trabajadores, limitados al número de archivos. Cuenta y extrae
-cabeceras por archivo, ordena runs de tuplas primitivas en paralelo y las mezcla
+Acepta 1–256 trabajadores, limitados al número de rangos de registros. Cuenta y extrae
+cabeceras por rango, ordena runs de tuplas primitivas en paralelo y las mezcla
 con un arreglo auxiliar. Produce el mismo `index_phone.idx` que el baseline.
 Los errores cancelan tareas y esperan su terminación antes de liberar el dataset.
 Rechaza mantenimiento pendiente y conserva el índice anterior si no puede terminar.
@@ -151,13 +154,18 @@ java -Xmx1g -cp build/classes com.hpc.lsdfms.Main pack-parallel data 4
 java -Xmx1g -cp build/classes com.hpc.lsdfms.Main recover-parallel data 4
 ```
 
-Compacta por archivo y reconstruye INDEX en paralelo sin liberar el bloqueo entre
-fases. Usa 1–256 trabajadores, limitados por el número de archivos y temporales.
-Comparte el protocolo seguro del baseline: marcador persistente, invalidación previa,
-temporales verificados, `force`, reemplazo atómico por archivo y reindexación final.
+Divide el dataset en rangos de registros alineados a cabeceras (no por archivo),
+compacta cada rango en paralelo a un parcial limpio, concatena los parciales en orden
+en un único `F_1.dat` y reconstruye INDEX en paralelo sin liberar el bloqueo entre
+fases. Usa 1–256 trabajadores, limitados por el número de rangos. INDEX paralelo y la
+ordenación externa también reparten el trabajo por esos rangos, de modo que un
+`F_1.dat` único sigue usando todos los hilos.
+Comparte el protocolo seguro del baseline: marcador persistente con fases hasta el COMMIT,
+invalidación previa, temporales verificados, `force`, intercambio y reindexación final.
 
-Ante fallo cancela y espera a los trabajadores; puede dejar una mezcla de originales
-y compactados, pero las consultas quedan bloqueadas hasta recuperar. Los modos de
+Ante fallo cancela y espera a los trabajadores; antes del COMMIT se conservan los
+originales, después ya existe el `F_1.dat` unificado, y las consultas quedan
+bloqueadas hasta recuperar. Los modos de
 recuperación secuencial y paralelo son intercambiables. No borrar el lock ni el marcador.
 Reservar disco para hasta `p` temporales simultáneos, además de índices y respaldos.
 Ver [garantías y límites](docs/sprint-4.md).
@@ -170,7 +178,7 @@ python3 scripts/benchmark_pack.py data/sprint4-pack-64mib --output docs/benchmar
 ```
 
 Usar directorios nuevos. Preparación de copias y verificaciones quedan fuera del
-tiempo medido. El script compara contenido activo por archivo contra un oráculo
+tiempo medido. El script compara el `F_1.dat` unificado contra un oráculo
 Python y verifica índices; guarda tiempos y recursos crudos.
 Si el benchmark se interrumpe, `--resume` continúa únicamente si coinciden fuentes,
 clases y configuración; archiva y repite ejecuciones sin evidencia completa.
