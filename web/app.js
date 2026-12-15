@@ -5,6 +5,10 @@ const numbers = new Intl.NumberFormat("es-PE");
 const dateTimes = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "short", timeStyle: "medium",
 });
+const recordDateTimes = new Intl.DateTimeFormat("es-PE", {
+  year: "2-digit", month: "2-digit", day: "2-digit",
+  hour: "numeric", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3,
+});
 const clockTimes = new Intl.DateTimeFormat("es-PE", { timeStyle: "medium" });
 const columns = { phone: "teléfono", timestamp: "fecha/hora", size: "tamaño" };
 const minLong = -(2n ** 63n);
@@ -45,27 +49,27 @@ function badge(id, text, tone = "") {
   byId(id).className = "badge dot " + tone;
 }
 
-function localDateValue(seconds) {
-  const date = new Date(Number(seconds) * 1000);
+function localDateValue(milliseconds) {
+  const date = new Date(Number(milliseconds));
   if (!Number.isFinite(date.getTime()) || date.getFullYear() < 1) return "";
   const pad = (value) => String(value).padStart(2, "0");
   const year = String(date.getFullYear()).padStart(4, "0");
   return year + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) +
-    "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+    "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds()) +
+    "." + String(date.getMilliseconds()).padStart(3, "0");
 }
 
-function epochSeconds(value) {
-  const date = new Date(value);
-  const seconds = date.getTime() / 1000;
-  if (!Number.isSafeInteger(seconds) || localDateValue(seconds).slice(0, value.length) !== value) {
+function epochMilliseconds(value) {
+  const milliseconds = new Date(value).getTime();
+  if (!Number.isSafeInteger(milliseconds) || !localDateValue(milliseconds).startsWith(value)) {
     throw new Error("Introduzca una fecha y hora local válidas.");
   }
-  return seconds;
+  return milliseconds;
 }
 
-function formatDate(milliseconds, fallback) {
+function formatDate(milliseconds, fallback, formatter = dateTimes) {
   const date = new Date(milliseconds);
-  return Number.isFinite(date.getTime()) ? dateTimes.format(date) : fallback;
+  return Number.isFinite(date.getTime()) ? formatter.format(date) : fallback;
 }
 
 function longValue(value, message, minimum = minLong) {
@@ -247,7 +251,7 @@ function updateSearchInputs() {
     const type = column === "timestamp" ? "datetime-local" : "text";
     if (input.type !== type) input.value = "";
     input.type = type;
-    input.step = "1";
+    input.step = column === "timestamp" ? "0.001" : "1";
     input.placeholder = column === "phone" ? "51912345678" : "64";
   }
   byId("search-upper").required = range;
@@ -256,7 +260,7 @@ function updateSearchInputs() {
 function searchQuery() {
   const col = byId("search-column").value;
   const range = byId("search-mode").value === "range";
-  const parse = (value) => col === "timestamp" ? String(epochSeconds(value)) :
+  const parse = (value) => col === "timestamp" ? String(epochMilliseconds(value)) :
     longValue(value.trim(), "Introduzca un número entero válido para " + columns[col] + ".");
   const lo = parse(byId("search-lower").value);
   const hi = range ? parse(byId("search-upper").value) : lo;
@@ -269,7 +273,7 @@ function renderResults(data) {
   for (const record of data.results) {
     const row = element("tr");
     const values = [
-      record.phone, formatDate(Number(record.timestamp) * 1000, record.timestamp + " s"),
+      record.phone, formatDate(Number(record.timestamp), record.timestamp + " ms", recordDateTimes),
       numbers.format(record.payloadLen), record.service, record.cell,
       numbers.format(record.duration) + " s", record.roaming, locationLabel(record),
     ];
@@ -365,7 +369,7 @@ function recordData() {
   const values = Object.fromEntries(recordFields.map((key) => [key, byId("record-" + key).value]));
   return {
     phone: longValue(values.phone, "El teléfono debe ser un entero positivo válido.", 1n),
-    timestamp: epochSeconds(values.timestamp),
+    timestamp: epochMilliseconds(values.timestamp),
     service: values.service,
     cell: Number(values.cell),
     duration: Number(values.duration),
@@ -376,7 +380,7 @@ function recordData() {
 function resetRecordForm() {
   editing = null;
   recordForm.reset();
-  byId("record-timestamp").value = localDateValue(Math.floor(Date.now() / 1000));
+  byId("record-timestamp").value = localDateValue(Date.now());
   setText("record-title", "Insertar registro");
   setText("save-record", "Insertar registro");
   byId("edit-detail").hidden = true;
@@ -532,11 +536,11 @@ function createMockApi() {
   let maintenanceRunning = false;
   let maintenanceQueued = false;
   let tail = Promise.resolve();
-  const baseTime = Math.floor(Date.now() / 1000);
+  const baseTime = Date.now();
   let records = [];
   for (const [i, phone] of ["51912345678", "51915648203", "51923510864", "51941820653", "51970164285"].entries()) {
     append({
-      phone, timestamp: baseTime - i * 257, service: ["VOZ", "DATA", "SMS"][i % 3],
+      phone, timestamp: baseTime - i * 257_000, service: ["VOZ", "DATA", "SMS"][i % 3],
       cell: 41823 + i * 103, duration: [82, 190, 0][i % 3], roaming: ["PE", "PE", "CL"][i % 3],
     }, i % files + 1, "index", [128, 256, 96, 160, 192][i]);
   }

@@ -59,7 +59,7 @@ para barra inversa, tabulaciones y saltos de línea.
 
 ```sh
 java -cp build/classes com.hpc.lsdfms.Main index-columns data
-java -cp build/classes com.hpc.lsdfms.Main search-range data timestamp 1700000000 1700003600 100
+java -cp build/classes com.hpc.lsdfms.Main search-range data timestamp 1735689600000 1735693200000 100
 ```
 
 `index-columns` construye `index_phone.idx`, `index_timestamp.idx` e `index_size.idx`
@@ -70,7 +70,7 @@ solo cuando los tres están completos. `search-range <dir> <phone|timestamp|size
 consulta el rango cerrado [lo, hi] (búsqueda exacta con `lo = hi`) y omite los registros
 borrados después de indexar; con límite, `TOTAL` indica `TRUNCADO` si había más. `pack` y
 `pack-parallel` reconstruyen ahora los tres índices; `index` e `index-parallel` siguen
-actualizando solo el de teléfono.
+actualizando solo el de teléfono. Para `timestamp`, ambos límites son milisegundos desde la época Unix.
 
 Salidas: `0` éxito, `1` error de datos/I/O o presupuesto de memoria, `2` argumentos
 inválidos. Las operaciones se excluyen mediante un bloqueo cooperativo por dataset.
@@ -201,6 +201,11 @@ API JSON: `GET /api/status`, `GET /api/search?col=phone|timestamp|size&lo=&hi=&l
 obsoleta), 413 (cuerpo mayor de 1 MiB), 431 (cabeceras mayores de 16 KiB), 500 o 503 (cola
 saturada). Tras un mantenimiento los offsets cambian: el cliente debe repetir la búsqueda
 cuando `indexVersion` cambie.
+
+La API usa milisegundos desde la época Unix para el campo `timestamp` de altas, ediciones y
+respuestas, y para `lo` y `hi` cuando `col=timestamp`. La consola convierte entre la hora
+local del navegador y esos milisegundos. Por ejemplo, `1735689600000` corresponde al
+1 de enero de 2025 a las 00:00 UTC. Los registros ya guardados conservan su valor original.
 
 ## Generación de datos
 
