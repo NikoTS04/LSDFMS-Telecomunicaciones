@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -36,6 +37,7 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         data = Path(temp.name) / "data"
         data.mkdir()
+        self.dataset = data
         subprocess.run(["python3", str(ROOT / "scripts" / "generate_cdr.py"), "--output", str(data),
                         "--files", "2", "--records-per-file", "100", "--seed", "7"],
                        check=True, capture_output=True, text=True)
@@ -97,7 +99,7 @@ class ServerTest(unittest.TestCase):
 
     @staticmethod
     def record(phone, **extra):
-        body = {"phone": phone, "timestamp": 1700000000, "service": "VOZ", "cell": 12345,
+        body = {"phone": phone, "timestamp": 1700000000123, "service": "VOZ", "cell": 12345,
                 "duration": 60, "roaming": "PE"}
         body.update(extra)
         return body
@@ -153,6 +155,7 @@ class ServerTest(unittest.TestCase):
                                        "cell", "duration", "roaming", "source"})
         self.assertEqual((record["phone"], record["source"], record["service"], record["cell"]),
                          (phone, "delta", "VOZ", 12345))
+        self.assertEqual(record["timestamp"], 1700000000123)
         self.assertEqual(created["dataVersion"], before["dataVersion"] + 1)
         status = self.api("GET", "/api/status")
         self.assertTrue(status["stale"])
@@ -160,8 +163,8 @@ class ServerTest(unittest.TestCase):
         found = self.api("GET", f"/api/search?col=phone&lo={phone}&hi={phone}")
         self.assertEqual([r["source"] for r in found["results"]], ["delta"])
         self.assertFalse(found["truncated"])
-        by_time = self.api("GET", "/api/search?col=timestamp&lo=1700000000&hi=1700000000&limit=500")
-        self.assertIn(phone, [r["phone"] for r in by_time["results"]])
+        by_time = "/api/search?col=timestamp&lo=1700000000123&hi=1700000000123"
+        self.assertEqual(self.api("GET", by_time)["results"], [record])
         by_size = self.api("GET", f"/api/search?col=size&lo={record['payloadLen']}&hi={record['payloadLen']}")
         self.assertIn(phone, [r["phone"] for r in by_size["results"]])
 
@@ -176,6 +179,25 @@ class ServerTest(unittest.TestCase):
         found = self.api("GET", f"/api/search?col=phone&lo={phone}&hi={phone}")
         self.assertEqual([r["source"] for r in found["results"]], ["index"])
         self.assertEqual(found["indexVersion"], fresh["indexVersion"])
+        self.assertEqual(self.api("GET", by_time)["results"], found["results"])
+
+    def test_timestamp_search_matches_generated_record(self):
+        self.start_server()
+        header = struct.Struct(">Biqq")
+        with (self.dataset / "F_1.dat").open("rb") as source:
+            while raw := source.read(header.size):
+                offset = source.tell() - header.size
+                deleted, length, phone, timestamp = header.unpack(raw)
+                if not deleted:
+                    break
+                source.seek(length, 1)
+            else:
+                self.fail("El archivo generado no contiene registros activos")
+
+        path = f"/api/search?col=timestamp&lo={timestamp}&hi={timestamp}"
+        matches = self.api("GET", path)["results"]
+        self.assertIn((1, offset, phone, timestamp),
+                      [(r["fileId"], r["offset"], r["phone"], r["timestamp"]) for r in matches])
 
     def test_update_and_delete_flow(self):
         self.start_server()
