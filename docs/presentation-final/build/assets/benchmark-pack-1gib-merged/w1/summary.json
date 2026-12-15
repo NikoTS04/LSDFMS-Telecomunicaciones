@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "engine": "sequential",
+      "workers": 1,
+      "median_seconds": 6.303186500001175,
+      "min_seconds": 6.2609847909989185,
+      "max_seconds": 6.92655195900079,
+      "stdev_seconds": 0.2920227391552036,
+      "speedup": 1.0,
+      "efficiency": 1.0,
+      "peak_rss_kib": 293792.0
+    },
+    {
+      "engine": "parallel",
+      "workers": 1,
+      "median_seconds": 6.3498925829990185,
+      "min_seconds": 6.295901166999101,
+      "max_seconds": 6.823507124998287,
+      "stdev_seconds": 0.22181680239915483,
+      "speedup": 0.99264458691429,
+      "efficiency": 0.99264458691429,
+      "peak_rss_kib": 297280.0
+    }
+  ],
+  "source_unchanged": true,
+  "bytes_before": 1073758400,
+  "bytes_after": 858878185,
+  "reclaimed": 214880215,
+  "active": 821893,
+  "deleted_removed": 205627,
+  "index_sha256": "c731fae3b7984d9c9de6d8f18fff8ece72fd334f65779637a9b27080c273b65b",
+  "sampled_references_per_run": 1000,
+  "active_content": "SHA-256 completo del F_1.dat unificado contra or\u00e1culo Python",
+  "resumed": false
+}

@@ -1,0 +1,20 @@
+LSDFMS gestiona registros de telecomunicaciones en disco
+El motor accede a cada CDR por archivo y posición
+La consola y la línea de comandos comparten el motor
+Ambos motores generan el mismo índice de teléfono
+La ordenación externa permite superar el heap
+Cada columna se indexa en su propio hilo
+PACK compacta por rangos y deja un único F_1.dat
+La cola sincronizada ordena las mutaciones
+La consola permite buscar, insertar, editar y eliminar
+El mantenimiento vuelve a alinear datos e índices
+INDEX bajó de 15,87 a 3,77 s con 8 trabajadores
+PACK aceleró 1,15× con 4 trabajadores
+Los índices dan acceso directo a CDR en disco
+Un hilo por columna ejecuta tareas independientes
+PACK compacta por rangos y deja un único archivo
+La cola coordina solicitudes y sus respuestas
+La consola refleja cambios tras reindexar
+El proyecto implementa sus componentes clave
+Los sprints dejaron tres lecciones de ingeniería
+El ciclo completo funciona en un servidor local

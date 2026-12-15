@@ -1,0 +1,411 @@
+{
+  "date_utc": "2026-12-15T18:59:43.269665+00:00",
+  "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+  "python": "3.13.13",
+  "logical_cpus": 10,
+  "config": {
+    "dataset": "<tmp>/bench/src",
+    "output": "<tmp>/bench/w1",
+    "classes": "build/classes",
+    "workers": 1,
+    "heap": "512m",
+    "warmups": 1,
+    "repetitions": 5,
+    "samples": 1000
+  },
+  "scope": "Wall JVM: bloqueo, preflight, compactaci\u00f3n/validaci\u00f3n/force, reemplazos, INDEX y cierre",
+  "cache": "Sin vaciar cach\u00e9 SO; copias frescas antes de cada ejecuci\u00f3n, fuera del reloj",
+  "source_sha256": {
+    "F_1.dat": "aad24d62032d473abe4a71331dd67f7ea06bd09b426c8d444ff20ae0f85f738d",
+    "F_2.dat": "3957f0988ff01cb07a0680e9548f8d967aa3bd619e98a02f2dacb1948c7eb9e1",
+    "F_3.dat": "2ed0cd234461b6a42e98c5b33566ff86a3c8f930d38f1787e761d949e682335f",
+    "F_4.dat": "2405d0fb05c0df9964cadc0b972820fe875d1bc80bf5ba17b996096cba9604ea",
+    "F_5.dat": "a3d285afb3babfade9a95e2d6d6e5e63f5c9b09e833efc757730857cf4f30436",
+    "F_6.dat": "dd8bdb29aea1ceb34f87cc27242e1e07df640e40d35ff733307092ef6d9ea657",
+    "F_7.dat": "c3759268c1560ed479fd8fa4df546b53dac02191a96faf19b0842ee22dc8109e",
+    "F_8.dat": "e5e2123a720c757b5783923394391ad0a3a4c877c2514946d483799994549604",
+    "F_9.dat": "48a622d6fadcd198491d3b29b13285b6e898109f7c0c31a2aed6d41c05669400",
+    "F_10.dat": "b33242beee6b074765f73143cefe3779d02abab3fe5b85d8ef1dbd6db49715c0",
+    "F_11.dat": "b71904dac34f72cbdfc761cde9fac0b7a82a2c338c92ed79397027d7bf667e0f",
+    "F_12.dat": "990f5b7f9c31a3410a274d318b7861992ca1da28a58b92c4897a0de9406b4201",
+    "F_13.dat": "a559a6f12726f3215a42121035a78a6f57e333b3eb2addfd471f971dd0073822",
+    "F_14.dat": "39a1b7af0d37eb529726cc3b1843d64cdf76e8dd6ee00e149c0881297fbfee43",
+    "F_15.dat": "ad45529d3d4cc746080ccceb3a9d3b000a22602154b79db5086f645693fc6aac",
+    "F_16.dat": "cb2f60247f820bcc219dd83fda1eb094283536e7e3e791266c70be36cee00c34"
+  },
+  "expected_active": {
+    "F_1.dat": {
+      "sha256": "86207a35f12f4e36b2989f86fc9cdcc71f1a4ea93298609ac0d6f902697fee93",
+      "active": 51314,
+      "deleted": 12906,
+      "bytes": 53623130
+    },
+    "F_2.dat": {
+      "sha256": "a2f3d92bdb92b4f07236f888abe9ba3bcebbd3e5d4001694361e8942c4021f1e",
+      "active": 51419,
+      "deleted": 12801,
+      "bytes": 53732855
+    },
+    "F_3.dat": {
+      "sha256": "df19d3d21fd689376ec9b888b775b136598971da656f1c4bb851e789a5f00cf4",
+      "active": 51363,
+      "deleted": 12857,
+      "bytes": 53674335
+    },
+    "F_4.dat": {
+      "sha256": "84aed43593266351247cbba525defe6aaf1977d9e5d2db353d1c560099e028cd",
+      "active": 51478,
+      "deleted": 12742,
+      "bytes": 53794510
+    },
+    "F_5.dat": {
+      "sha256": "31bd6f2186e0347c6947a96f9e343f4761aa2b8382a6196b6ae05ef4200f59cd",
+      "active": 51559,
+      "deleted": 12661,
+      "bytes": 53879155
+    },
+    "F_6.dat": {
+      "sha256": "88c6452472728fa3e577ec5ec1a34def6e36e7ea310991bff0c6020b94799176",
+      "active": 51430,
+      "deleted": 12790,
+      "bytes": 53744350
+    },
+    "F_7.dat": {
+      "sha256": "c3a42ee91201c95c2600356a0ada22969c533dab7302556f7df92c960248eb18",
+      "active": 51386,
+      "deleted": 12834,
+      "bytes": 53698370
+    },
+    "F_8.dat": {
+      "sha256": "dcd44c6ae117411d351d48226f94c2d7916c56a35dc23dd5c751f30a9911e82f",
+      "active": 51455,
+      "deleted": 12765,
+      "bytes": 53770475
+    },
+    "F_9.dat": {
+      "sha256": "ebd3aafe016bd68da1786f537c8dfb16a7069961070f45d8cf699a13a85d9b79",
+      "active": 51327,
+      "deleted": 12893,
+      "bytes": 53636715
+    },
+    "F_10.dat": {
+      "sha256": "728820cda7dbd9d6794826ccb572588d3ed7841a8050c016f7d3997bf24d5f24",
+      "active": 51299,
+      "deleted": 12921,
+      "bytes": 53607455
+    },
+    "F_11.dat": {
+      "sha256": "6b24593179184cba7a07ccd7a435ec329ee35464bec90bd3942b2caad4933da4",
+      "active": 51237,
+      "deleted": 12983,
+      "bytes": 53542665
+    },
+    "F_12.dat": {
+      "sha256": "9f747d8e5e973141031390ea0d738f9c7d6c44f7cf08d7006f7c5fd018e82e80",
+      "active": 51346,
+      "deleted": 12874,
+      "bytes": 53656570
+    },
+    "F_13.dat": {
+      "sha256": "970fe623655fa8af0803d049aeff883abd64bdd754bd47defb450bda7aaa1efb",
+      "active": 51258,
+      "deleted": 12962,
+      "bytes": 53564610
+    },
+    "F_14.dat": {
+      "sha256": "7a05fbebf5a044d2cc1bf44d9c807ce19660779cb40a458d206fa9945e62cce3",
+      "active": 51340,
+      "deleted": 12880,
+      "bytes": 53650300
+    },
+    "F_15.dat": {
+      "sha256": "fc4aca10983639a2c949a0b79c5cb224a8db3860d42c187be8c990720fe8500b",
+      "active": 51335,
+      "deleted": 12885,
+      "bytes": 53645075
+    },
+    "F_16.dat": {
+      "sha256": "684da564d4543708da132801e0c000b432be0c81090a74e1e039a1e562091d1b",
+      "active": 51347,
+      "deleted": 12873,
+      "bytes": 53657615
+    }
+  },
+  "expected_merged": {
+    "sha256": "63a74d883607e2a781e91b2082776c88de9403c163d1132c8dc52c1d21407129",
+    "bytes": 858878185
+  },
+  "commands": {
+    "sequential-1-warmup-1": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack",
+      "<tmp>/bench/.benchmark-pack-fst5pmzq"
+    ],
+    "parallel-1-warmup-1": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack-parallel",
+      "<tmp>/bench/.benchmark-pack-xvnb68nl",
+      "1"
+    ],
+    "sequential-1-measured-1": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack",
+      "<tmp>/bench/.benchmark-pack-1k5ha4ub"
+    ],
+    "parallel-1-measured-1": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack-parallel",
+      "<tmp>/bench/.benchmark-pack-cq_hkfbs",
+      "1"
+    ],
+    "sequential-1-measured-2": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack",
+      "<tmp>/bench/.benchmark-pack-rcni7wbz"
+    ],
+    "parallel-1-measured-2": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack-parallel",
+      "<tmp>/bench/.benchmark-pack-bojszhq2",
+      "1"
+    ],
+    "sequential-1-measured-3": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack",
+      "<tmp>/bench/.benchmark-pack-ymmqk7rj"
+    ],
+    "parallel-1-measured-3": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack-parallel",
+      "<tmp>/bench/.benchmark-pack-e7f0ukph",
+      "1"
+    ],
+    "sequential-1-measured-4": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack",
+      "<tmp>/bench/.benchmark-pack-5hc3m_lx"
+    ],
+    "parallel-1-measured-4": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack-parallel",
+      "<tmp>/bench/.benchmark-pack-p88jno8o",
+      "1"
+    ],
+    "sequential-1-measured-5": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack",
+      "<tmp>/bench/.benchmark-pack-y2v0rrlt"
+    ],
+    "parallel-1-measured-5": [
+      "/usr/bin/java",
+      "-Xmx512m",
+      "-cp",
+      "build/classes",
+      "com.hpc.lsdfms.Main",
+      "pack-parallel",
+      "<tmp>/bench/.benchmark-pack-mi32bobu",
+      "1"
+    ]
+  },
+  "resource_measurement": "wait4 por PID",
+  "java_source_sha256": {
+    "src/com/hpc/lsdfms/Main.java": "29f74001a1c34c12d7fbde207b58327716b66e0d4b1992b3b3f4d0be3e6976d4",
+    "src/com/hpc/lsdfms/core/ColumnIndexBuilder.java": "f175321b9763174d8d5201f12070c9eddfda9f9971d73e72cac5ce509f66367d",
+    "src/com/hpc/lsdfms/core/DatasetService.java": "8df1ed71f66398bc4b24e4f920571ae911e2e449d97fe85d62aff946d8a17f5a",
+    "src/com/hpc/lsdfms/core/ExternalIndex.java": "ffd0a6d441777016c89fa9730aeacac84fbcdd0bea874bdc1d27d9b658769664",
+    "src/com/hpc/lsdfms/core/IndexTuples.java": "54467a22c890dc6689ff73aceec980dbb417f22c3e2667da662bd38785cd2371",
+    "src/com/hpc/lsdfms/core/IndexWriter.java": "b0b4320b33c65d098531c65ab233e73aa70dd48b8f3e6b24ceea08977375bc4a",
+    "src/com/hpc/lsdfms/core/MaintenanceWorker.java": "7faff3441afe604faf269e3086850320d0e2757a1df453b3f490edfaa1f536ce",
+    "src/com/hpc/lsdfms/core/PackMaintenance.java": "9c9edb8d712733a8e27967456ad083cbc95fffa42c48f5168a077a1258fd8507",
+    "src/com/hpc/lsdfms/core/ParallelEngine.java": "41494615fcc4cc27c706353a7645a48ab47258048bb879a84100ba000efb0922",
+    "src/com/hpc/lsdfms/core/ReadWriteGuard.java": "5e2350ae66ac0c7724a0cd8e88110b107befd5573a17ec514ce8af043fe713e9",
+    "src/com/hpc/lsdfms/core/ResultSlot.java": "2a30e71d802417f5b0d1eb20d427282ad21984b07ce22ca3ae8dca16c9651126",
+    "src/com/hpc/lsdfms/core/SequentialEngine.java": "abf090caa35d0e81b7a7012e79e643169535a8df4900d17cf39655ce093e189f",
+    "src/com/hpc/lsdfms/core/SyncQueue.java": "a3274ea199f7ce8bc2675a45515ac727bfc15acac2f4b2b5785afd2bdeaf1edf",
+    "src/com/hpc/lsdfms/core/package-info.java": "831a4f3952b62db1610df98e080aa12bfb6adfbe299531bf7193be9d1428d922",
+    "src/com/hpc/lsdfms/io/BinaryFileHandler.java": "9148a2e88a5ec30f6d5b01714cf225abf736e8e6aa1df504a790f56ce9caa125",
+    "src/com/hpc/lsdfms/io/DatasetAccess.java": "7df8f1058b77babdc140fc0cef300811d67093a21406a4f21de63f2f5c0a0814",
+    "src/com/hpc/lsdfms/io/DatasetFiles.java": "4de12b622703c207776e67db7c828f33fc86088174597d92e23822aeb82d12c6",
+    "src/com/hpc/lsdfms/io/FileCompactor.java": "0d9772cb919b11262436ff0350c85ffaf10ad60721c602e4dd67278c1bc94a62",
+    "src/com/hpc/lsdfms/io/FileTransfers.java": "8aec0827d22c471e940cdffcc2317f116be9dcd019d446dec5f196b4647cb79e",
+    "src/com/hpc/lsdfms/io/RecordRanges.java": "25bbd187268cf8f430f0914d6b22e93eae73a037847adee1fd628c305258a570",
+    "src/com/hpc/lsdfms/io/RecordWriter.java": "e3da6bfe8abf7b4a39d0235ec1c4a1750903994cfba635f71d64f2e6a7db04ba",
+    "src/com/hpc/lsdfms/model/CdrFormat.java": "9f51a78200783e6964320045822ef31bc3acacb2e73c0a2f1ee52dca34e9bb66",
+    "src/com/hpc/lsdfms/model/CdrPayload.java": "d3a222ffeac54ff5dc349dfe87d58fdffb2931d60ae505b002207411dd2becfd",
+    "src/com/hpc/lsdfms/model/ColumnIndex.java": "bc56cdbbf214fcbcca93c4609e86c5339f6a3a6d4b9dab307a7f5f08324ab89e",
+    "src/com/hpc/lsdfms/model/IndexEntry.java": "5fbcca083d51863cdf1197bcc28de38c47922ca6a63e623e8b93d6b8f3feef63",
+    "src/com/hpc/lsdfms/search/BinaryIndexSearch.java": "a01a1c98c24126691a80cf0bcf82854c2e9d79d556c81af300509462ad28a4f2",
+    "src/com/hpc/lsdfms/search/ColumnSearch.java": "ce0e4980a40751e4835010e068822ef29a4bbcdf9f367bcfe72657e0824c569f",
+    "src/com/hpc/lsdfms/search/package-info.java": "d8a08981bf79f67893b8e29f30c3d0b8e68142ef52a92e8ac999a176974778df",
+    "src/com/hpc/lsdfms/server/ApiRoutes.java": "95dd9a8727e6f7ba65eb32ad1d948867795d3c119f8dcfa6535fb466469ad2a4",
+    "src/com/hpc/lsdfms/server/HttpException.java": "88d9344d654b6e52fe56a5a3a3608b4d50d568f80ea603e49be757798a7af10b",
+    "src/com/hpc/lsdfms/server/HttpParser.java": "84e7512e6af4a3bc9e640ce007a026dc1e4671a8dc01290f03900e68fe051367",
+    "src/com/hpc/lsdfms/server/HttpRequest.java": "b62abc8483619496653922d56fedd9f8ca6fd32c923f84f97533ba4ed18526e7",
+    "src/com/hpc/lsdfms/server/HttpResponse.java": "45d59b8b980b7d553e892501211328a7090f95c91c528a77368ab1c393d852a0",
+    "src/com/hpc/lsdfms/server/HttpServer.java": "1537584bef9c3f8e2dde4598838c98af8b3958d74322b69d4646647802ab073b",
+    "src/com/hpc/lsdfms/server/Json.java": "06b8a8a9c12b76da37639aad3a4e6298d331126b1b12920957d6eb9641a6abc6",
+    "src/com/hpc/lsdfms/server/Router.java": "8dc5cb79af123b0deef9f2d26ea0a9c3fcdf62ec0594207010cfdbff6db93294",
+    "src/com/hpc/lsdfms/server/ServeCommand.java": "4ab707a27fc187ef08f6c04ed55194b6c0d3c22855483bd3425049af023000fe",
+    "src/com/hpc/lsdfms/server/StaticFiles.java": "dfb4a5963db3e231feaaec7073e9a2017c462378eb544ca9bfc61bceccac4647"
+  },
+  "class_sha256": {
+    "com/hpc/lsdfms/Main.class": "93804bd6bda81c62da5c83f9004be25c654d119ba4ed0ec578ec7dcdf0fecbf1",
+    "com/hpc/lsdfms/core/ColumnIndexBuilder$1.class": "ccbfef522ca36c9624f4197c10141d9c96d25c40260c5dcba08cd8998beb87f6",
+    "com/hpc/lsdfms/core/ColumnIndexBuilder$2.class": "2c658a768a5a0684f76d25b19af9ff97b3a3fa0a8920f925f0ec0a248756ab59",
+    "com/hpc/lsdfms/core/ColumnIndexBuilder$3.class": "7bee832bf4db6404ff91b3eafb189126734eb65cc4b99987b9431985bcc1cbb4",
+    "com/hpc/lsdfms/core/ColumnIndexBuilder$4.class": "cbd8d6afac348b63fa2eaa32e480788cae7a78f191144f7f3da8562ffba5f3a3",
+    "com/hpc/lsdfms/core/ColumnIndexBuilder$Hook.class": "09e0bdd2bb01ea0ccab331f114650dd5cf2c92082cd499a3dcab45a4b137157e",
+    "com/hpc/lsdfms/core/ColumnIndexBuilder.class": "3caa704704bbb9cecfac382b3b89e5f229f146b9bb7197d280e9e9d4df288c5b",
+    "com/hpc/lsdfms/core/DatasetService$1.class": "f4771c487ac043e92761da62013b52852384ac3c2fdd7f8d0f2f51ddaad586e9",
+    "com/hpc/lsdfms/core/DatasetService$2.class": "1bd0397de6e6bc4b5dd6efd2fd58ea651f0b189e6d2d47a40ff6b99db06dc343",
+    "com/hpc/lsdfms/core/DatasetService$LastMaintenance.class": "ffb8e8c2cc43d59404583e77a2841f3ee2b84c3dc59a0e12955239791374acdc",
+    "com/hpc/lsdfms/core/DatasetService$Mutation.class": "d35f6a3f04ffc5794be58751ee06aaf0a5ed5081034794f18f961a1f74fc3d9b",
+    "com/hpc/lsdfms/core/DatasetService$MutationResult.class": "ba5c41b0388445783af78c66b056f1a52a0bd9e09767876c5ea341607c96062b",
+    "com/hpc/lsdfms/core/DatasetService$RecordView.class": "38c6003aa5ae74a240c0c1be62966637162377676d7e944ea1ab02145cb1b315",
+    "com/hpc/lsdfms/core/DatasetService$Request.class": "b9206a225655f3f80f8dfb884e53f186108ec7d894603fd35f7405f4609aa0ba",
+    "com/hpc/lsdfms/core/DatasetService$SearchResult.class": "92f4a9326fbcec573d40cdf886f394b6a10ed6cfdc5b795a1b342d442c82995c",
+    "com/hpc/lsdfms/core/DatasetService$Status.class": "d7f50f78fcdf4704473b6b38b407e17c6ff765382708a72f4cc1c4bf145024d3",
+    "com/hpc/lsdfms/core/DatasetService.class": "1ecd7c0c78736f3479ccb78509a250da0159b0d9084d5839a6b0125b1b8e4ec8",
+    "com/hpc/lsdfms/core/ExternalIndex$Cursor.class": "1328c94dc228d83c4fecdce0c0cdff5a7b5f0a32d04e37ac2dc7754acbf30dec",
+    "com/hpc/lsdfms/core/ExternalIndex.class": "452b92552717daad75979ba1c331bd41cc8ea61c16f57464e2e31df01245e33f",
+    "com/hpc/lsdfms/core/IndexTuples.class": "56080fe2fe9f2fd78e98d4ca10a314732b4f731eaeeec55a93300757aea86fce",
+    "com/hpc/lsdfms/core/IndexWriter$Replacement.class": "2629cba544132acdc9a3250b94b8e9adc0f90539c5cdb6c3babdcdc4babfbb06",
+    "com/hpc/lsdfms/core/IndexWriter.class": "dac17428037797f6519a49ea572c4d11febb555d3b45f12634456fcfd48ce2c0",
+    "com/hpc/lsdfms/core/MaintenanceWorker.class": "082d6eaeb4cda33f313e4d2f111f509be7c097d31a44c718bbfb25f38e578a73",
+    "com/hpc/lsdfms/core/PackMaintenance$Indexer.class": "705ab287c4c8404ddcd3a9f5dae2d8662d8f90c8d14cdb9040e8aec2520de408",
+    "com/hpc/lsdfms/core/PackMaintenance$Runner.class": "b9e1b03711f76f07d6d9a46bba43af8ff9b584ca7e1411f1b153518cb0f1a529",
+    "com/hpc/lsdfms/core/PackMaintenance.class": "f17079e3b1fd9673105a3c5c9b7f58292ddc219769f6d89b83cfbef690652176",
+    "com/hpc/lsdfms/core/ParallelEngine$1.class": "acbdad1ed5f870e4f8ff6edeb0660beebcb0b6bd04ab8ca1c8e3eb7da3a45e07",
+    "com/hpc/lsdfms/core/ParallelEngine$2.class": "a33c59b7af7568e9930ee0114a75fbed1e96fe065826ee811108271ff31cc41c",
+    "com/hpc/lsdfms/core/ParallelEngine$3.class": "3e4805b29852615c6cc55269f02e338e70fdcc2276d93a8bb02760e4b583b117",
+    "com/hpc/lsdfms/core/ParallelEngine$Scanner.class": "f2c00edd7e81d3869ad91481fef7682ef8cd198911163a3b1eb4e43e7eae1383",
+    "com/hpc/lsdfms/core/ParallelEngine.class": "9cdba201906023f3c7f2f160263294f82904c6ba3862d2f697cd06ca04a2f052",
+    "com/hpc/lsdfms/core/ReadWriteGuard.class": "fd819eb050823db0e32e537476e45d2e9dea19d4cd64ba8a640ea0a1bf0b9377",
+    "com/hpc/lsdfms/core/ResultSlot$FailedException.class": "4cfe31da7fd2636f16cd3f730b471ce0fd0e4c17bd6cadc1e1c60aff9fd46a70",
+    "com/hpc/lsdfms/core/ResultSlot$TimedOutException.class": "a33e67e42014290984dad0fee19a2ebc84c642f161ff6868ef83eb7c50c1f41a",
+    "com/hpc/lsdfms/core/ResultSlot.class": "0bfffd439ebf667b5bffeba10d72dd59adb96265ca602ac84c861ef27365b4bd",
+    "com/hpc/lsdfms/core/SequentialEngine$1.class": "720708deaa24833a1d50b4532e2a2cb1af24843b9a425d96af397a3966ddbafc",
+    "com/hpc/lsdfms/core/SequentialEngine$2.class": "8b2d252465442fde6f5aab1e56776d53ae90be4dc9a2960b80990dde14d062aa",
+    "com/hpc/lsdfms/core/SequentialEngine$3.class": "b993e1bbf24b1f93e584723a8d33418716edaa1d13470cb64b1a9113dedbaf67",
+    "com/hpc/lsdfms/core/SequentialEngine$Operations.class": "70272ba5935b853246e4df8c642cd530627ff00c286ac67e9b7eca8115d3b2a8",
+    "com/hpc/lsdfms/core/SequentialEngine$PackStats.class": "c34e7f50e98f6e6d4a884ee23a3e233ed27dc206dddce14d70870a76c7aeace2",
+    "com/hpc/lsdfms/core/SequentialEngine.class": "7f47e105bfb590d6ce3ce67205c567520cac3cdbd3b1ecdc9b37f8fb8c169441",
+    "com/hpc/lsdfms/core/SyncQueue.class": "07ff056c60a1acf0e87e43222b58540c3f3c1c8fba6348e0afcd9c6881d8f20e",
+    "com/hpc/lsdfms/io/BinaryFileHandler$ActiveRecordConsumer.class": "7e762e808f3f63a7088daca05fe5d5bd65aaf81da7be16119021bf886d3eb5c2",
+    "com/hpc/lsdfms/io/BinaryFileHandler$CdrRecord.class": "96d22f6eb4a600f085d3152c75809df4da8ccc85eb1cd0f2adde46be1cfaac6c",
+    "com/hpc/lsdfms/io/BinaryFileHandler$FileStats.class": "5106de3e2dc02c98024b88d6dbee9a0a586fdf9e5e0985989f6e0ab37daa8b62",
+    "com/hpc/lsdfms/io/BinaryFileHandler$Header.class": "dbfcaf4ff2db8fb881c8f35e8d45f79d80321bd9619cec49a5e95ad9a80194d0",
+    "com/hpc/lsdfms/io/BinaryFileHandler$HeaderConsumer.class": "0747a3247c2ee7da3e66fecdea5e3b3060ab4d4f8dd982fab884cbfa43cfb3d7",
+    "com/hpc/lsdfms/io/BinaryFileHandler$RecordConsumer.class": "b6b947fa9cc76a440f0fed1f9829dc1a3ee5bf113a9e59e9db87bce9b96301d4",
+    "com/hpc/lsdfms/io/BinaryFileHandler.class": "1282f14e2199f53b3b522014a1f4694121e7301b9da14982a4ba3bfed2c49b0f",
+    "com/hpc/lsdfms/io/DatasetAccess.class": "89af3438f0411f35c565dc9d529065dcbec14a79f9a75c2801a89766ae6c3a21",
+    "com/hpc/lsdfms/io/DatasetFiles$Source.class": "c66433dc18956e17dbe1eca238fc80702ec08d2f3d7bac8d073ed12216095c68",
+    "com/hpc/lsdfms/io/DatasetFiles.class": "bbaf71d783969364c7d034f324d7fe5fab9e3b7b6ce0509cf91d7a89f214ad8f",
+    "com/hpc/lsdfms/io/FileCompactor.class": "025ca8d643fbad33259cd5f45b3dc8eee98fd50f1eaea12c143c5722fa2090a4",
+    "com/hpc/lsdfms/io/FileTransfers$Transfer.class": "22df74f49aed040ece0600a463224f1b583940240585ca2668f43f0eb8facdf5",
+    "com/hpc/lsdfms/io/FileTransfers.class": "66d2955cb04b8830c36d0735a5ac8b1bfdf1f3bab93ed8caf595153806c0fb89",
+    "com/hpc/lsdfms/io/RecordRanges$Range.class": "51ffb4946d6b58cbe8f3dc2bb9f9320fc6f5a1280102b0e26215b3c7f2ea7486",
+    "com/hpc/lsdfms/io/RecordRanges.class": "5402b4338a64abade40b34b26aa5f1295d6f68e49bcb93319a9461a33c542545",
+    "com/hpc/lsdfms/io/RecordWriter$Location.class": "a4cd71fe60da1e4f9b36a61be615136ac551b6a5c116286fb87b8fde4b61bcfd",
+    "com/hpc/lsdfms/io/RecordWriter.class": "bf1e2382691b123e25166f6d8480161c6c782ab2cc0759e82747f2af9b222066",
+    "com/hpc/lsdfms/model/CdrFormat.class": "bbb1115113c5d10a75854956ad72f23a84525d7afc85f9ec07a96b66db660015",
+    "com/hpc/lsdfms/model/CdrPayload.class": "63a328a2625128103ef74bf8210028cbd22ba1afb9e35484186f5ba5eae6bf86",
+    "com/hpc/lsdfms/model/ColumnIndex.class": "c762551cee10da67987cc5de0c5c9296d88ddcbfd80195172de501a7b4afecde",
+    "com/hpc/lsdfms/model/IndexEntry.class": "8089e4aa725731ef199744caec9d35842cbc945cd4768e69066b9b5d077a717c",
+    "com/hpc/lsdfms/search/BinaryIndexSearch$RecordConsumer.class": "8b5c9f630fa084437e1e327c841287dc87200c4327f5d65ca5f0f4cf759f92ea",
+    "com/hpc/lsdfms/search/BinaryIndexSearch.class": "82100ffe73ce61fcbe7092ec06f8be39c173925cc75167207a97400f616ceee6",
+    "com/hpc/lsdfms/search/ColumnSearch$1.class": "eb4301c18b2ad10c2c59c2c4871e29f0f6e85c050af9aa892837492509d85db6",
+    "com/hpc/lsdfms/search/ColumnSearch$Hit.class": "25578ad74fcc35ae4b7f181b63e2ccc8ea3795b8bed96d76aad418fb94bedb5b",
+    "com/hpc/lsdfms/search/ColumnSearch$HitConsumer.class": "e63f840222e99bc73bac0e638f0a2bd37d4437586de4ac1506a5ca1c388ee889",
+    "com/hpc/lsdfms/search/ColumnSearch$OpenFiles.class": "0d22bd6881b09005a0edbb058faaafb2e154499f363cf2c3b65dfaa213eab1e3",
+    "com/hpc/lsdfms/search/ColumnSearch$Result.class": "27f16dcc49861dd983dd0ea9c5138077a858742a01e01b2bb12fd9bbc3734eec",
+    "com/hpc/lsdfms/search/ColumnSearch.class": "9362a18e4e78141a4beba2b25616bd102f58cce2ab0ef22ed5de9fbfa5a9b3fa",
+    "com/hpc/lsdfms/server/ApiRoutes.class": "fe76444cac1d38cddba0f9cb49433b3f93fb9993f42c149690d77fa599766134",
+    "com/hpc/lsdfms/server/HttpException.class": "e924d9e72f9cdb2f4847a021ec882ec4ef32793a5f34da59d494a4ae98d9340d",
+    "com/hpc/lsdfms/server/HttpParser.class": "071f6e8dceccd549af594e4473df2a31d989b99cb4f9d80c277a1cdcfdfdbe63",
+    "com/hpc/lsdfms/server/HttpRequest.class": "68108d511b6e5bb6743c70d9feb7fcc9cf54b480988c8d9022e7880e31031391",
+    "com/hpc/lsdfms/server/HttpResponse.class": "bf4f19bb29c421f63ae07b75295a04412551a168c3f75a75957ed3d599c34243",
+    "com/hpc/lsdfms/server/HttpServer.class": "2f8df20d14f25d65f4b370efbcd1f3009382add07baaa37e9ca237690c027f57",
+    "com/hpc/lsdfms/server/Json.class": "67368abfc6c3dcac03b3a1c7b96c890fc16a923312b8d74df74d4289d9b6feea",
+    "com/hpc/lsdfms/server/Router$Handler.class": "cfa638039c789a0ef2781e8f654f6564f4128dd0750290d5e029fa16f39b6377",
+    "com/hpc/lsdfms/server/Router$Prefix.class": "26d17abcf3831270e67774b83b3fcd2b1fcc613d1e39c007e3a48325aef4db26",
+    "com/hpc/lsdfms/server/Router.class": "a13145a37230a742b40615de2018254d96d120bc38bb2f742c0d15626f2c32ed",
+    "com/hpc/lsdfms/server/ServeCommand.class": "743d94bf27606d637f01b426a1e52246d3be5e8ff8b8cfa69d460ee2d1286764",
+    "com/hpc/lsdfms/server/StaticFiles.class": "58935b48a602913b91d9751cc4aa9dfb676574498297b0c064901b651397aeb5"
+  },
+  "jdk": {
+    "command": [
+      "java",
+      "-version"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": "openjdk version \"25.0.4.1\" 2026-08-18 LTS\nOpenJDK Runtime Environment Temurin-25.0.4.1+1 (build 25.0.4.1+1-LTS)\nOpenJDK 64-Bit Server VM Temurin-25.0.4.1+1 (build 25.0.4.1+1-LTS, mixed mode, sharing)\n"
+  },
+  "filesystem": {
+    "command": [
+      "df",
+      "-T",
+      "<tmp>/bench/src"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "git": {
+    "command": [
+      "git",
+      "-C",
+      ".",
+      "rev-parse",
+      "HEAD"
+    ],
+    "returncode": 0,
+    "stdout": "309a5a485ec3f974337031b4911fc43757899bcb\n",
+    "stderr": ""
+  }
+}

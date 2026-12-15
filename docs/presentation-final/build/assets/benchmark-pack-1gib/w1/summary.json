@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "engine": "sequential",
+      "workers": 1,
+      "median_seconds": 5.461065374998725,
+      "min_seconds": 5.371266792000824,
+      "max_seconds": 5.542948292000801,
+      "stdev_seconds": 0.06445113217430529,
+      "speedup": 1.0,
+      "efficiency": 1.0,
+      "peak_rss_kib": 290544.0
+    },
+    {
+      "engine": "parallel",
+      "workers": 1,
+      "median_seconds": 5.5270128330012085,
+      "min_seconds": 5.460240082997188,
+      "max_seconds": 5.606991291999293,
+      "stdev_seconds": 0.0521518296805872,
+      "speedup": 0.9880681554403641,
+      "efficiency": 0.9880681554403641,
+      "peak_rss_kib": 291472.0
+    }
+  ],
+  "source_unchanged": true,
+  "bytes_before": 1073758400,
+  "bytes_after": 858878185,
+  "reclaimed": 214880215,
+  "active": 821893,
+  "deleted_removed": 205627,
+  "index_sha256": "b32fadc11d51424357fd32acf7b5daaf45bbf336ef538e0dfbee3bbe1b6a1b03",
+  "sampled_references_per_run": 1000,
+  "active_content": "SHA-256 completo por archivo contra or\u00e1culo Python",
+  "resumed": false
+}

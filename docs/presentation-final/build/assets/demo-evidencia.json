@@ -1,0 +1,148 @@
+{
+  "antes": {
+    "status": {
+      "dataVersion": 1,
+      "indexVersion": 0,
+      "stale": true,
+      "files": 4,
+      "totalRecords": 6140,
+      "activeRecords": 4886,
+      "deletedRecords": 1254,
+      "queueDepth": 0,
+      "maintenanceRunning": false,
+      "needsRecover": false,
+      "lastMaintenance": null
+    },
+    "search": {
+      "indexVersion": 0,
+      "results": [
+        {
+          "fileId": 4,
+          "offset": 524600,
+          "phone": 51912345678,
+          "timestamp": 1795620600000,
+          "payloadLen": 64,
+          "service": "VOZ",
+          "cell": 50642,
+          "duration": 60,
+          "roaming": "PE",
+          "source": "delta"
+        }
+      ],
+      "truncated": false
+    }
+  },
+  "después": {
+    "status": {
+      "dataVersion": 1,
+      "indexVersion": 1,
+      "stale": false,
+      "files": 4,
+      "totalRecords": 4886,
+      "activeRecords": 4886,
+      "deletedRecords": 0,
+      "queueDepth": 0,
+      "maintenanceRunning": false,
+      "needsRecover": false,
+      "lastMaintenance": {
+        "at": 1796016581518,
+        "durationMs": 78,
+        "removedRecords": 1254,
+        "indexes": [
+          "phone",
+          "timestamp",
+          "size"
+        ]
+      }
+    },
+    "search": {
+      "indexVersion": 1,
+      "results": [
+        {
+          "fileId": 4,
+          "offset": 425497,
+          "phone": 51912345678,
+          "timestamp": 1795620600000,
+          "payloadLen": 64,
+          "service": "VOZ",
+          "cell": 50642,
+          "duration": 60,
+          "roaming": "PE",
+          "source": "index"
+        }
+      ],
+      "truncated": false
+    }
+  },
+  "alta_http": 201,
+  "edición_http": 200,
+  "baja_http": 200,
+  "búsqueda_tras_baja": {
+    "indexVersion": 1,
+    "results": [],
+    "truncated": false
+  },
+  "búsquedas_fecha_ms": {
+    "alta": 1795620600000,
+    "edición": 1795620600123,
+    "generado": 1736225724280
+  },
+  "manifest": {
+    "schema_version": 1,
+    "format": {
+      "endianness": "big",
+      "header_bytes": 21,
+      "header_struct": ">Biqq"
+    },
+    "config": {
+      "files": 4,
+      "seed": 42,
+      "total_size": 2097152,
+      "records_per_file": null,
+      "min_payload": 128,
+      "max_payload": 512,
+      "deleted_ratio": 0.2,
+      "start_timestamp_ms": 1735689600000
+    },
+    "files": [
+      {
+        "file_id": 1,
+        "name": "F_1.dat",
+        "bytes": 524737,
+        "records": 1547,
+        "active": 1212,
+        "deleted": 335
+      },
+      {
+        "file_id": 2,
+        "name": "F_2.dat",
+        "bytes": 524555,
+        "records": 1553,
+        "active": 1249,
+        "deleted": 304
+      },
+      {
+        "file_id": 3,
+        "name": "F_3.dat",
+        "bytes": 524447,
+        "records": 1533,
+        "active": 1204,
+        "deleted": 329
+      },
+      {
+        "file_id": 4,
+        "name": "F_4.dat",
+        "bytes": 524600,
+        "records": 1506,
+        "active": 1220,
+        "deleted": 286
+      }
+    ],
+    "totals": {
+      "bytes": 2098339,
+      "records": 6139,
+      "active": 4885,
+      "deleted": 1254
+    }
+  }
+}
