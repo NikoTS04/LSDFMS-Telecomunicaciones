@@ -3,6 +3,7 @@ package com.hpc.lsdfms.core;
 import com.hpc.lsdfms.io.BinaryFileHandler;
 import com.hpc.lsdfms.io.DatasetAccess;
 import com.hpc.lsdfms.io.DatasetFiles;
+import com.hpc.lsdfms.io.RecordRanges;
 import com.hpc.lsdfms.model.ColumnIndex;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -167,7 +168,8 @@ public final class ColumnIndexBuilder {
             ColumnIndex column, Path staging) throws IOException {
         ParallelEngine.Scanner columnScanner = scannerFor(column);
         if (ExternalIndex.required(count, ColumnIndex.values().length)) {
-            ExternalIndex.build(root, sources, count, 1, columnScanner, PackMaintenance::sequential,
+            ExternalIndex.build(root, RecordRanges.partition(sources, 1), count, 1, columnScanner,
+                    PackMaintenance::sequential,
                     (result, ignored) -> operations.replace(result, staging),
                     ColumnIndex.values().length);
             return;
@@ -212,6 +214,26 @@ public final class ColumnIndexBuilder {
                                 }
                             });
                 }
+            }
+
+            @Override
+            public void scan(RecordRanges.Range range,
+                    BinaryFileHandler.ActiveRecordConsumer consumer) throws IOException {
+                if (column == ColumnIndex.PHONE) {
+                    scanner.scan(range, consumer);
+                    return;
+                }
+                if (range.whole()) {
+                    scan(range.path(), consumer);
+                    return;
+                }
+                BinaryFileHandler.scanHeaders(range.path(), range.start(), range.end(),
+                        (deleted, length, phone, timestamp, offset) -> {
+                            if (!deleted) {
+                                consumer.accept(column == ColumnIndex.TIMESTAMP ? timestamp : length,
+                                        offset);
+                            }
+                        });
             }
         };
     }

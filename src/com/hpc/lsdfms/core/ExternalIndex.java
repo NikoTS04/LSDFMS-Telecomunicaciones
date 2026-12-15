@@ -1,7 +1,7 @@
 package com.hpc.lsdfms.core;
 
 import com.hpc.lsdfms.io.BinaryFileHandler;
-import com.hpc.lsdfms.io.DatasetFiles;
+import com.hpc.lsdfms.io.RecordRanges;
 import com.hpc.lsdfms.model.CdrFormat;
 import com.hpc.lsdfms.model.IndexEntry;
 import java.io.IOException;
@@ -51,17 +51,17 @@ final class ExternalIndex {
     }
 
     /** runner debe esperar la terminación de todas sus tareas incluso si falla. */
-    static long build(Path directory, List<DatasetFiles.Source> sources, long count,
+    static long build(Path directory, List<RecordRanges.Range> ranges, long count,
             int workers, ParallelEngine.Scanner scanner, PackMaintenance.Runner runner,
             IndexWriter.Replacement replacement) throws IOException {
-        return build(directory, sources, count, workers, scanner, runner, replacement, 1);
+        return build(directory, ranges, count, workers, scanner, runner, replacement, 1);
     }
 
     /**
      * {@code shares} reparte el presupuesto entre construcciones simultáneas (un índice por
      * columna), de modo que la suma de todas respete el límite global de memoria.
      */
-    static long build(Path directory, List<DatasetFiles.Source> sources, long count,
+    static long build(Path directory, List<RecordRanges.Range> ranges, long count,
             int workers, ParallelEngine.Scanner scanner, PackMaintenance.Runner runner,
             IndexWriter.Replacement replacement, int shares) throws IOException {
         long bytes = budget() / shares;
@@ -75,16 +75,16 @@ final class ExternalIndex {
                 Math.max(2, (int) (bytes / 4 / slots / BUFFER_BYTES)));
         Path workspace = Files.createTempDirectory(directory, ".lsdfms-index-");
         try {
-            List<List<Path>> byFile = new ArrayList<>();
-            for (int i = 0; i < sources.size(); i++) {
-                byFile.add(new ArrayList<>());
+            List<List<Path>> byRange = new ArrayList<>();
+            for (int i = 0; i < ranges.size(); i++) {
+                byRange.add(new ArrayList<>());
             }
             Semaphore permits = new Semaphore(slots);
             int chunkSize = capacity;
-            long[] totals = new long[sources.size()];
+            long[] totals = new long[ranges.size()];
             List<Callable<Void>> tasks = new ArrayList<>();
-            for (int i = 0; i < sources.size(); i++) {
-                int file = i;
+            for (int i = 0; i < ranges.size(); i++) {
+                int part = i;
                 tasks.add(() -> {
                     try {
                         permits.acquire();
@@ -96,10 +96,10 @@ final class ExternalIndex {
                         IndexTuples tuples = new IndexTuples(chunkSize);
                         List<List<Path>> levels = new ArrayList<>();
                         int[] filled = {0};
-                        var source = sources.get(file);
-                        scanner.scan(source.path(), (phone, offset) -> {
-                            tuples.put(filled[0]++, phone, source.id(), offset);
-                            totals[file]++;
+                        var range = ranges.get(part);
+                        scanner.scan(range, (phone, offset) -> {
+                            tuples.put(filled[0]++, phone, range.fileId(), offset);
+                            totals[part]++;
                             if (filled[0] == chunkSize) {
                                 addRun(workspace, levels, spill(workspace, tuples, filled[0]), fanIn);
                                 filled[0] = 0;
@@ -109,7 +109,7 @@ final class ExternalIndex {
                             addRun(workspace, levels, spill(workspace, tuples, filled[0]), fanIn);
                         }
                         for (var level : levels) {
-                            byFile.get(file).addAll(level);
+                            byRange.get(part).addAll(level);
                         }
                     } finally {
                         permits.release();
@@ -122,7 +122,7 @@ final class ExternalIndex {
             List<Path> runs = new ArrayList<>();
             for (int i = 0; i < totals.length; i++) {
                 actual = Math.addExact(actual, totals[i]);
-                runs.addAll(byFile.get(i));
+                runs.addAll(byRange.get(i));
             }
             if (actual != count) {
                 throw new IOException("El dataset cambió durante INDEX externo");

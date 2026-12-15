@@ -47,6 +47,21 @@ public final class BinaryFileHandler {
         return scan(path, (phone, offset) -> { });
     }
 
+    /** Como {@link #inspect(Path)} sobre {@code [start, end)}, que debe estar alineado a registros. */
+    public static FileStats inspect(Path path, long start, long end) throws IOException {
+        return scanHeaders(path, start, end, (deleted, length, phone, timestamp, offset) -> { });
+    }
+
+    /** Escanea cabeceras de {@code [start, end)} y emite únicamente registros activos. */
+    public static FileStats scan(Path path, long start, long end, ActiveRecordConsumer consumer)
+            throws IOException {
+        return scanHeaders(path, start, end, (deleted, length, phone, timestamp, offset) -> {
+            if (!deleted) {
+                consumer.accept(phone, offset);
+            }
+        });
+    }
+
     /** Escanea cabeceras, omite payloads y emite únicamente registros activos. */
     public static FileStats scan(Path path, ActiveRecordConsumer consumer) throws IOException {
         return scanRecords(path, (deleted, length, phone, offset) -> {
@@ -62,39 +77,89 @@ public final class BinaryFileHandler {
                 consumer.accept(deleted, length, phone, offset));
     }
 
+    /** Como {@link #scanRecords(Path, RecordConsumer)} restringido a {@code [start, end)}. */
+    public static FileStats scanRecords(Path path, long start, long end, RecordConsumer consumer)
+            throws IOException {
+        return scanHeaders(path, start, end, (deleted, length, phone, timestamp, offset) ->
+                consumer.accept(deleted, length, phone, offset));
+    }
+
     /** Igual que {@link #scanRecords} pero expone también el timestamp de cada cabecera. */
     public static FileStats scanHeaders(Path path, HeaderConsumer consumer) throws IOException {
-        ByteBuffer header = ByteBuffer.allocateDirect(CdrFormat.HEADER_BYTES)
-                .order(CdrFormat.BYTE_ORDER);
         try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ,
                 LinkOption.NOFOLLOW_LINKS)) {
-            long size = channel.size();
-            long offset = 0;
-            long records = 0;
-            long deleted = 0;
-            while (offset < size) {
-                if (size - offset < CdrFormat.HEADER_BYTES) {
-                    throw invalid(path, offset, "cabecera truncada");
-                }
-                header.clear();
-                readFully(channel, header, offset);
-                header.flip();
-                byte flag = header.get();
-                int length = header.getInt();
-                if (flag != 0 && flag != 1) {
-                    throw invalid(path, offset, "isDeleted debe ser 0 o 1");
-                }
-                if (length < 0 || length > size - offset - CdrFormat.HEADER_BYTES) {
-                    throw invalid(path, offset, "longitud de payload inválida o payload truncado");
-                }
-                long phone = header.getLong();
-                consumer.accept(flag != 0, length, phone, header.getLong(), offset);
-                records++;
-                deleted += flag;
-                offset += CdrFormat.HEADER_BYTES + (long) length;
-            }
-            return new FileStats(size, records, deleted);
+            return scanHeaders(channel, path, 0, channel.size(), consumer);
         }
+    }
+
+    /**
+     * Escanea solo {@code [start, end)}: ambos extremos deben coincidir con fronteras de
+     * registro y ningún registro puede cruzar {@code end}. Los offsets emitidos son absolutos.
+     */
+    public static FileStats scanHeaders(Path path, long start, long end, HeaderConsumer consumer)
+            throws IOException {
+        try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ,
+                LinkOption.NOFOLLOW_LINKS)) {
+            return scanHeaders(channel, path, start, end, consumer);
+        }
+    }
+
+    private static FileStats scanHeaders(FileChannel channel, Path path, long start, long end,
+            HeaderConsumer consumer) throws IOException {
+        ByteBuffer header = ByteBuffer.allocateDirect(CdrFormat.HEADER_BYTES)
+                .order(CdrFormat.BYTE_ORDER);
+        if (start < 0 || start > end || end > channel.size()) {
+            throw invalid(path, start, "rango [" + start + ", " + end + ") fuera de límites");
+        }
+        long offset = start;
+        long records = 0;
+        long deleted = 0;
+        while (offset < end) {
+            if (end - offset < CdrFormat.HEADER_BYTES) {
+                throw invalid(path, offset, "cabecera truncada");
+            }
+            header.clear();
+            readFully(channel, header, offset);
+            header.flip();
+            byte flag = header.get();
+            int length = header.getInt();
+            if (flag != 0 && flag != 1) {
+                throw invalid(path, offset, "isDeleted debe ser 0 o 1");
+            }
+            if (length < 0 || length > end - offset - CdrFormat.HEADER_BYTES) {
+                throw invalid(path, offset, "longitud de payload inválida o payload truncado");
+            }
+            long phone = header.getLong();
+            consumer.accept(flag != 0, length, phone, header.getLong(), offset);
+            records++;
+            deleted += flag;
+            offset += CdrFormat.HEADER_BYTES + (long) length;
+        }
+        return new FileStats(end - start, records, deleted);
+    }
+
+    /**
+     * Valida la cabecera en {@code offset} y devuelve el offset del registro siguiente; sirve
+     * para recorrer fronteras sin materializar payloads. {@code scratch} se reutiliza.
+     */
+    public static long nextRecord(FileChannel channel, Path path, ByteBuffer scratch, long offset,
+            long limit) throws IOException {
+        if (limit - offset < CdrFormat.HEADER_BYTES) {
+            throw invalid(path, offset, "cabecera truncada");
+        }
+        scratch.clear();
+        scratch.limit(CdrFormat.HEADER_BYTES);
+        readFully(channel, scratch, offset);
+        scratch.flip();
+        byte flag = scratch.get();
+        int length = scratch.getInt();
+        if (flag != 0 && flag != 1) {
+            throw invalid(path, offset, "isDeleted debe ser 0 o 1");
+        }
+        if (length < 0 || length > limit - offset - CdrFormat.HEADER_BYTES) {
+            throw invalid(path, offset, "longitud de payload inválida o payload truncado");
+        }
+        return offset + CdrFormat.HEADER_BYTES + (long) length;
     }
 
     /** Lee y verifica una referencia de índice antes de entregar su payload. */

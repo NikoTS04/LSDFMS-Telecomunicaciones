@@ -4,10 +4,12 @@ import com.hpc.lsdfms.io.BinaryFileHandler;
 import com.hpc.lsdfms.io.DatasetFiles;
 import com.hpc.lsdfms.io.DatasetAccess;
 import com.hpc.lsdfms.io.FileCompactor;
+import com.hpc.lsdfms.io.RecordRanges;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 
 /** INDEX/PACK baseline, un hilo y exclusión cooperativa por dataset. */
 public final class SequentialEngine {
@@ -18,6 +20,30 @@ public final class SequentialEngine {
     interface Operations {
         default void compact(Path source, Path temporary) throws IOException {
             FileCompactor.compact(source, temporary);
+        }
+
+        /** Compacta un rango; un rango que cubre el archivo pasa por {@link #compact(Path, Path)}. */
+        default void compact(RecordRanges.Range range, Path temporary) throws IOException {
+            if (range.whole()) {
+                compact(range.path(), temporary);
+            } else {
+                FileCompactor.compact(range, temporary);
+            }
+        }
+
+        /** Concatena en orden los temporales compactados en un único archivo, forzado a disco. */
+        default void merge(List<Path> partials, Path merged) throws IOException {
+            FileCompactor.concatenate(partials, merged);
+        }
+
+        /** Pasa el marcador a la fase COMMIT (punto sin retorno de PACK). */
+        default void commit(DatasetAccess access) throws IOException {
+            access.commitMaintenance();
+        }
+
+        /** Elimina un archivo de datos ya incluido en el archivo unificado. */
+        default void discard(Path obsolete) throws IOException {
+            Files.deleteIfExists(obsolete);
         }
 
         default void replace(Path temporary, Path target) throws IOException {
@@ -70,7 +96,7 @@ public final class SequentialEngine {
     }
 
     private PackStats maintainLocked(DatasetAccess access, boolean recovery) throws IOException {
-        return PackMaintenance.execute(access, recovery, DatasetFiles.list(access.directory()),
+        return PackMaintenance.execute(access, recovery, 1,
                 operations, PackMaintenance::sequential, (root, sources) ->
                         new ColumnIndexBuilder(new ParallelEngine.Scanner() { }, operations)
                                 .buildLocked(root, sources));
@@ -84,7 +110,7 @@ public final class SequentialEngine {
             count += BinaryFileHandler.inspect(source.path()).active();
         }
         if (ExternalIndex.required(count, 1)) {
-            return ExternalIndex.build(directory, sources, count, 1,
+            return ExternalIndex.build(directory, RecordRanges.partition(sources, 1), count, 1,
                     new ParallelEngine.Scanner() { }, PackMaintenance::sequential, operations::replace);
         }
         IndexTuples tuples = IndexTuples.allocate(count, 1);

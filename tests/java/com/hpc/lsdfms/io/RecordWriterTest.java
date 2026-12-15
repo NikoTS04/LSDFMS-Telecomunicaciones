@@ -68,8 +68,9 @@ public final class RecordWriterTest {
 
         // PACK elimina los borrados; el índice y la búsqueda siguen funcionando sin manifest.
         new SequentialEngine().pack(dir);
-        check(BinaryFileHandler.inspect(dir.resolve("F_1.dat")).records() == 0, "F_1 compactado");
-        check(BinaryFileHandler.inspect(dir.resolve("F_2.dat")).deleted() == 0, "Sin borrados tras PACK");
+        check(!Files.exists(dir.resolve("F_2.dat")), "PACK deja un único archivo");
+        var packed = BinaryFileHandler.inspect(dir.resolve("F_1.dat"));
+        check(packed.deleted() == 0 && packed.records() == 3, "Solo los 3 activos en F_1 tras PACK");
         for (long phone : new long[]{9001, 9002, 8080}) {
             check(search(dir, phone) == 1, "Búsqueda tras PACK: " + phone);
         }

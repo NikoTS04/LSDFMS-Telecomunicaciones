@@ -170,6 +170,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(fresh["indexVersion"], fresh["dataVersion"])
         self.assertEqual(fresh["totalRecords"], fresh["activeRecords"])
         self.assertEqual(fresh["deletedRecords"], 0)
+        self.assertEqual(fresh["files"], 1)  # PACK merges every partition into F_1.dat.
         last = fresh["lastMaintenance"]
         self.assertEqual(last["indexes"], ["phone", "timestamp", "size"])
         self.assertGreater(last["removedRecords"], 0)

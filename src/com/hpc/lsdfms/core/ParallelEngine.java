@@ -3,6 +3,7 @@ package com.hpc.lsdfms.core;
 import com.hpc.lsdfms.io.BinaryFileHandler;
 import com.hpc.lsdfms.io.DatasetAccess;
 import com.hpc.lsdfms.io.DatasetFiles;
+import com.hpc.lsdfms.io.RecordRanges;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.file.Path;
@@ -17,7 +18,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** INDEX/PACK por archivos con un pool acotado y mantenimiento bajo exclusión. */
+/** INDEX/PACK por rangos de registros con un pool acotado y mantenimiento bajo exclusión. */
 public final class ParallelEngine {
     public static final int MAX_WORKERS = 256;
     private final int workers;
@@ -32,6 +33,22 @@ public final class ParallelEngine {
         default void scan(Path path, BinaryFileHandler.ActiveRecordConsumer consumer)
                 throws IOException {
             BinaryFileHandler.scan(path, consumer);
+        }
+
+        /** Cuenta activos de un rango; un rango que cubre el archivo usa {@link #count(Path)}. */
+        default long count(RecordRanges.Range range) throws IOException {
+            return range.whole() ? count(range.path())
+                    : BinaryFileHandler.inspect(range.path(), range.start(), range.end()).active();
+        }
+
+        /** Escanea un rango; un rango que cubre el archivo usa {@link #scan(Path, ActiveRecordConsumer)}. */
+        default void scan(RecordRanges.Range range, BinaryFileHandler.ActiveRecordConsumer consumer)
+                throws IOException {
+            if (range.whole()) {
+                scan(range.path(), consumer);
+            } else {
+                BinaryFileHandler.scan(range.path(), range.start(), range.end(), consumer);
+            }
         }
     }
 
@@ -60,11 +77,11 @@ public final class ParallelEngine {
         try (DatasetAccess access = DatasetAccess.acquire(directory)) {
             access.requireReady();
             Path root = access.directory();
-            var sources = DatasetFiles.list(root);
-            int parallelism = Math.min(workers, sources.size());
+            var ranges = RecordRanges.partition(DatasetFiles.list(root), workers);
+            int parallelism = Math.max(1, Math.min(workers, ranges.size()));
             ExecutorService executor = executor(parallelism, "index");
             try {
-                return indexLocked(root, sources, executor, parallelism);
+                return indexLocked(root, ranges, executor, parallelism);
             } finally {
                 stopAndJoin(executor);
             }
@@ -81,11 +98,9 @@ public final class ParallelEngine {
 
     private SequentialEngine.PackStats maintain(Path directory, boolean recovery) throws IOException {
         try (DatasetAccess access = DatasetAccess.acquire(directory)) {
-            var sources = DatasetFiles.list(access.directory());
-            int parallelism = Math.min(workers, sources.size());
-            ExecutorService executor = executor(parallelism, "pack");
+            ExecutorService executor = executor(workers, "pack");
             try {
-                return PackMaintenance.execute(access, recovery, sources, operations,
+                return PackMaintenance.execute(access, recovery, workers, operations,
                         tasks -> run(executor, tasks),
                         (root, files) -> new ColumnIndexBuilder(scanner, operations)
                                 .buildLocked(root, files));
@@ -102,14 +117,14 @@ public final class ParallelEngine {
     }
 
     /** El llamador mantiene el mismo bloqueo y pool durante PACK e INDEX. */
-    private long indexLocked(Path root, List<DatasetFiles.Source> sources,
+    private long indexLocked(Path root, List<RecordRanges.Range> ranges,
             ExecutorService executor, int parallelism) throws IOException {
-        long[] counts = new long[sources.size()];
+        long[] counts = new long[ranges.size()];
         List<Callable<Void>> tasks = new ArrayList<>();
-        for (int i = 0; i < sources.size(); i++) {
-            int file = i;
+        for (int i = 0; i < ranges.size(); i++) {
+            int part = i;
             tasks.add(() -> {
-                counts[file] = scanner.count(sources.get(file).path());
+                counts[part] = scanner.count(ranges.get(part));
                 return null;
             });
         }
@@ -119,7 +134,7 @@ public final class ParallelEngine {
             count = Math.addExact(count, amount);
         }
         if (ExternalIndex.required(count, 2)) {
-            return ExternalIndex.build(root, sources, count, parallelism, scanner, jobs -> {
+            return ExternalIndex.build(root, ranges, count, parallelism, scanner, jobs -> {
                 try {
                     run(executor, jobs);
                 } catch (IOException | RuntimeException | Error e) {
@@ -131,18 +146,18 @@ public final class ParallelEngine {
         IndexTuples tuples = IndexTuples.allocate(count, 2);
         tasks.clear();
         int start = 0;
-        for (int i = 0; i < sources.size(); i++) {
-            var source = sources.get(i);
+        for (int i = 0; i < ranges.size(); i++) {
+            var range = ranges.get(i);
             int from = start;
             int to = from + (int) counts[i];
             start = to;
             tasks.add(() -> {
                 int[] position = {from};
-                scanner.scan(source.path(), (phone, offset) -> {
+                scanner.scan(range, (phone, offset) -> {
                     if (position[0] >= to) {
                         throw new IOException("El dataset creció durante INDEX");
                     }
-                    tuples.put(position[0]++, phone, source.id(), offset);
+                    tuples.put(position[0]++, phone, range.fileId(), offset);
                 });
                 if (position[0] != to) {
                     throw new IOException("El dataset cambió durante INDEX");
