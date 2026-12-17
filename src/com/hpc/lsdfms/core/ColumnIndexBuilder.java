@@ -35,6 +35,7 @@ public final class ColumnIndexBuilder {
     private final ParallelEngine.Scanner scanner;
     private final SequentialEngine.Operations operations;
     private final Hook hook;
+    private final ProcessObserver observer;
 
     public ColumnIndexBuilder() {
         this(new ParallelEngine.Scanner() { }, new SequentialEngine.Operations() { });
@@ -46,9 +47,20 @@ public final class ColumnIndexBuilder {
 
     ColumnIndexBuilder(ParallelEngine.Scanner scanner, SequentialEngine.Operations operations,
             Hook hook) {
+        this(scanner, operations, hook, ProcessObserver.NONE);
+    }
+
+    ColumnIndexBuilder(ParallelEngine.Scanner scanner, SequentialEngine.Operations operations,
+            Hook hook, ProcessObserver observer) {
         this.scanner = scanner;
         this.operations = operations;
         this.hook = hook;
+        this.observer = observer;
+    }
+
+    /** Conserva las operaciones y hooks de pruebas al añadir observación opcional. */
+    ColumnIndexBuilder withObserver(ProcessObserver next) {
+        return new ColumnIndexBuilder(scanner, operations, hook, next);
     }
 
     /** Adquiere el bloqueo del dataset (uso desde la CLI) y devuelve los registros activos indexados. */
@@ -66,6 +78,7 @@ public final class ColumnIndexBuilder {
 
     /** Para PACK: el marcador de mantenimiento sigue activo y el bloqueo lo posee el llamador. */
     long buildLocked(Path root, List<DatasetFiles.Source> sources) throws IOException {
+        observer.phase("count", "index");
         long count = 0;
         for (var source : sources) {
             count = Math.addExact(count, scanner.count(source.path()));
@@ -107,7 +120,9 @@ public final class ColumnIndexBuilder {
                 throw new InterruptedIOException("Indexación por columnas interrumpida");
             }
             rethrow(failure.get());
+            observer.phase("publish", "index");
             publish(root, staged);
+            observer.phase("completed", "index");
             return count;
         } catch (IOException | RuntimeException | Error e) {
             // Si falló el arranque de un hilo, se cancela y espera a los ya iniciados.
@@ -168,12 +183,15 @@ public final class ColumnIndexBuilder {
             ColumnIndex column, Path staging) throws IOException {
         ParallelEngine.Scanner columnScanner = scannerFor(column);
         if (ExternalIndex.required(count, ColumnIndex.values().length)) {
+            observer.phase("external-sort-merge", column.columnName());
             ExternalIndex.build(root, RecordRanges.partition(sources, 1), count, 1, columnScanner,
                     PackMaintenance::sequential,
                     (result, ignored) -> operations.replace(result, staging),
                     ColumnIndex.values().length);
+            observer.phase("completed", column.columnName());
             return;
         }
+        observer.phase("extract", column.columnName());
         IndexTuples tuples = IndexTuples.allocate(count, ColumnIndex.values().length);
         int[] position = {0};
         for (var source : sources) {
@@ -183,9 +201,12 @@ public final class ColumnIndexBuilder {
         if (position[0] != count) {
             throw new IOException("El dataset cambió durante INDEX de " + column.columnName());
         }
+        observer.phase("sort", column.columnName());
         tuples.sort(0, tuples.size);
+        observer.phase("write", column.columnName());
         IndexWriter.write(staging, tuples, tuples.size);
         IndexTuples.checkInterrupted();
+        observer.phase("completed", column.columnName());
     }
 
     /** Teléfono usa el escáner inyectable de los motores; las demás leen la cabecera completa. */

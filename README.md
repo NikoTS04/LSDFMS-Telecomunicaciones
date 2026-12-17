@@ -225,6 +225,52 @@ al reiniciar. Esto añade trabajo de indexación al arranque.
 
 ## Docker y despliegue gratuito en Render
 
+### Pestaña Procesos
+
+La navegación incluye **Consola CDR** (`/`) y **Procesos** (`/processes`).
+El panel tiene HTML/CSS/JS propios: la consola y su contrato de API permanecen
+compatibles. Muestra fases reales de INDEX y PACK, nombres de hilos, tiempos
+monotónicos por carril, heap JVM, registros, tamaños y entradas de los índices
+antes/después. La ordenación externa se informa como una fase agrupada; los
+tiempos concurrentes no deben sumarse como si fueran secuenciales.
+
+Se conservan hasta 20 ejecuciones y 128 eventos por ejecución en memoria.
+**Repetir fases** permite recorrer los eventos con Anterior/Siguiente: es una
+repetición de evidencia, no una nueva ejecución ni una ralentización del motor.
+El historial no sobrevive a un reinicio. No se registra un evento por CDR.
+
+Para habilitar los nuevos controles, configure **`LSDFMS_ADMIN_TOKEN`** con una
+clave larga aleatoria en el entorno del servidor (en Render: Environment).
+Introduzca esa clave en la pestaña Procesos; no se almacena en localStorage,
+cookies ni URLs. Sin configurar la variable, el panel es de solo lectura.
+Use HTTPS fuera de localhost.
+
+El **modo manual** pausa futuros ciclos automáticos para observar borrados y
+delta. No cancela trabajo en curso ni solicitudes manuales ya aceptadas.
+**INDEX** reconstruye los tres índices y vacía el delta sin cambiar los datos,
+borrados lógicos, offsets ni `referenceVersion`. **PACK + INDEX** compacta
+secuencialmente, unifica y reconstruye las tres columnas concurrentemente.
+Volver a automático permite procesar cambios pendientes.
+
+API adicional:
+
+| Método y ruta | Función |
+| --- | --- |
+| `GET /api/processes` | Estado del panel e historial; no espera el bloqueo del dataset. |
+| `POST /api/processes/mode` | JSON `{"manual":true}` o `false`. |
+| `POST /api/processes/index` | Solicita INDEX; devuelve 202, o 409 si ya hay trabajo. |
+| `POST /api/processes/pack` | Solicita PACK + INDEX; solicitudes repetidas se fusionan. |
+
+Los POST requieren `Authorization: Bearer <LSDFMS_ADMIN_TOKEN>`.
+**Esto no agrega autenticación a la API CDR anterior ni a
+`POST /api/maintenance`**, conservados por compatibilidad. No es una protección
+completa del servicio: esos endpoints siguen permitiendo modificar datos.
+No publicar información real ni considerar el modo manual un control de acceso.
+
+El laboratorio comparativo sobre copias aisladas queda pendiente; el panel
+actual no calcula speedup, eficiencia, CPU ni I/O físico. Heap no es RSS.
+Los observadores de fases no modifican los algoritmos ni introducen pausas.
+
 La imagen compila con JDK 17 y ejecuta con JRE 17, como usuario no privilegiado
 (UID/GID 10001). No incluye datasets locales ni resultados de benchmarks.
 

@@ -36,6 +36,7 @@ public final class DatasetServiceTest {
         maintenanceFailureSetsNeedsRecover(fixture(root, "failure"));
         openWithMarkerReportsNeedsRecover(fixture(root, "marker"));
         concurrentMixedWorkloadStaysConsistent(fixture(root, "concurrent"));
+        manualIndexAndObservedPack(fixture(root, "processes"));
     }
 
     private static void insertIsFoundInDeltaThenIndex(Path directory) throws Exception {
@@ -83,6 +84,67 @@ public final class DatasetServiceTest {
                     && after.indexVersion() == 1, "Tras reindexar: fuente index");
             checkPhysical(directory, 97, 0);
         }
+    }
+
+    private static void manualIndexAndObservedPack(Path directory) throws Exception {
+        try (DatasetService service = DatasetService.open(directory, 0)) {
+            service.manualMaintenance(true);
+            var inserted = service.insert(999_888_777L, 1_800_000_000L, PAYLOAD, WAIT_MS).record();
+            var victim = service.search(ColumnIndex.PHONE, 0, Long.MAX_VALUE, 1).results().get(0);
+            service.deleteReferenced(victim.fileId(), victim.offset(), victim.referenceVersion(), WAIT_MS);
+            check(service.awaitMaintenanceIdle(1000), "Manual no espera mantenimiento automático");
+            check(service.status().stale(), "El delta permanece en modo manual");
+            Map<Path, byte[]> original = new HashMap<>();
+            for (var source : DatasetFiles.list(directory)) {
+                original.put(source.path(), Files.readAllBytes(source.path()));
+            }
+            service.requestIndex();
+            check(service.awaitMaintenanceIdle(WAIT_MS), "INDEX manual termina");
+            check(!service.status().stale() && service.status().deletedRecords() == 25,
+                    "INDEX actualiza versión, no compacta borrados");
+            for (var entry : original.entrySet()) {
+                check(java.util.Arrays.equals(entry.getValue(), Files.readAllBytes(entry.getKey())),
+                        "INDEX no modifica archivos de datos");
+            }
+            var found = service.search(ColumnIndex.PHONE, inserted.phone(), inserted.phone(), 1)
+                    .results().get(0);
+            check(found.offset() == inserted.offset() && found.fileId() == inserted.fileId()
+                    && found.referenceVersion().equals(inserted.referenceVersion()),
+                    "INDEX conserva ubicación y generación");
+            service.requestMaintenance();
+            check(service.awaitMaintenanceIdle(WAIT_MS), "PACK manual termina");
+            check(service.status().deletedRecords() == 0 && service.status().activeRecords() == 96,
+                    "PACK elimina borrados y conserva activos");
+            var packed = service.search(ColumnIndex.PHONE, inserted.phone(), inserted.phone(), 1)
+                    .results().get(0);
+            check(!packed.referenceVersion().equals(inserted.referenceVersion()), "PACK invalida referencias");
+            var history = (List<?>) service.processes().get("operations");
+            var latest = (Map<?, ?>) history.get(0);
+            check(latest.get("kind").equals("PACK + INDEX")
+                    && latest.get("status").equals("completed"), "Operación observada completada");
+            var events = (List<?>) latest.get("events");
+            for (String phase : List.of("compact", "merge", "verify", "commit", "swap", "extract",
+                    "sort", "write", "publish", "completed")) {
+                check(events.stream().anyMatch(e -> ((Map<?, ?>) e).get("phase").equals(phase)),
+                        "Fase observada: " + phase);
+            }
+            service.manualMaintenance(false);
+            service.insert(999_888_778L, 1_800_000_001L, PAYLOAD, WAIT_MS);
+            check(service.awaitMaintenanceIdle(WAIT_MS), "Automático se reactiva");
+            check(!service.status().stale(), "Automático procesa cambios");
+        }
+        OperationJournal journal = new OperationJournal();
+        for (int i = 0; i < 30; i++) {
+            var run = journal.begin("INDEX", "test");
+            for (int j = 0; j < 200; j++) {
+                run.phase("sort", "phone");
+            }
+            run.finish(Map.of(), new IOException("fallo de prueba"));
+        }
+        check(journal.snapshot().size() == 20, "Historial acotado");
+        var failed = journal.snapshot().get(0);
+        check(failed.get("status").equals("failed") && ((List<?>) failed.get("events")).size() == 128,
+                "Eventos acotados y fallo observable");
     }
 
     private static void deleteAndUpdateAreReflected(Path directory) throws Exception {
@@ -180,6 +242,8 @@ public final class DatasetServiceTest {
             service.requestMaintenance();
             check(inPack.await(WAIT_MS, TimeUnit.MILLISECONDS), "PACK iniciado");
             check(service.status().maintenanceRunning(), "maintenanceRunning durante PACK");
+            check(!((List<?>) service.processes().get("operations")).isEmpty(),
+                    "Telemetría disponible mientras PACK posee exclusión");
             Object[] outcome = new Object[1];
             Thread submitter = new Thread(() -> {
                 try {

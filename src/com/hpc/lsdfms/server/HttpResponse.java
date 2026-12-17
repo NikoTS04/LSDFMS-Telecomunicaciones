@@ -21,6 +21,7 @@ public record HttpResponse(int status, String contentType, byte[] body, Map<Stri
             case 201 -> "Created";
             case 202 -> "Accepted";
             case 400 -> "Bad Request";
+            case 403 -> "Forbidden";
             case 404 -> "Not Found";
             case 405 -> "Method Not Allowed";
             case 408 -> "Request Timeout";

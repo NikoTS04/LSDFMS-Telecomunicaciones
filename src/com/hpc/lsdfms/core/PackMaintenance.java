@@ -44,6 +44,13 @@ final class PackMaintenance {
     static SequentialEngine.PackStats execute(DatasetAccess access, boolean recovery,
             int partitions, SequentialEngine.Operations operations, Runner runner,
             Indexer indexer) throws IOException {
+        return execute(access, recovery, partitions, operations, runner, indexer, ProcessObserver.NONE);
+    }
+
+    static SequentialEngine.PackStats execute(DatasetAccess access, boolean recovery,
+            int partitions, SequentialEngine.Operations operations, Runner runner,
+            Indexer indexer, ProcessObserver observer) throws IOException {
+        observer.phase(recovery ? "recover" : "inspect", "pack");
         if (recovery) {
             access.requireRecovery();
         } else {
@@ -51,6 +58,7 @@ final class PackMaintenance {
         }
         Path directory = access.directory();
         if (recovery && access.isCommitted()) {
+            // Recovery after COMMIT is one observed stage; never claim the skipped phases ran.
             var resumed = resumeAfterCommit(access, operations, indexer);
             if (resumed != null) {
                 return resumed;
@@ -103,6 +111,7 @@ final class PackMaintenance {
         long[] sizes = new long[ranges.size()];
         boolean committed = false;
         try {
+            observer.phase("compact", "pack");
             tasks.clear();
             for (int i = 0; i < ranges.size(); i++) {
                 int part = i;
@@ -132,7 +141,9 @@ final class PackMaintenance {
                 total += size;
             }
             Files.deleteIfExists(merged);
+            observer.phase("merge", "pack");
             operations.merge(List.of(partials), merged);
+            observer.phase("verify", "pack");
             var check = BinaryFileHandler.inspect(merged);
             if (check.deleted() != 0 || check.records() != active || check.bytes() != total) {
                 throw new IOException("Validación del archivo unificado de PACK fallida: " + merged);
@@ -143,6 +154,7 @@ final class PackMaintenance {
             }
             IndexTuples.checkInterrupted();
             try {
+                observer.phase("commit", "pack");
                 operations.commit(access);
                 committed = true;
             } catch (IOException | RuntimeException | Error e) {
@@ -159,7 +171,9 @@ final class PackMaintenance {
                 Files.deleteIfExists(merged);
             }
         }
+        observer.phase("swap", "pack");
         long after = swap(access, operations);
+        observer.phase("completed", "pack");
         IndexTuples.checkInterrupted();
         long indexed = indexer.index(directory, DatasetFiles.list(directory));
         if (indexed != active) {

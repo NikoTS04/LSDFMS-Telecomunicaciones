@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7fa">
+  <title>LSDFMS | Procesos INDEX y PACK</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/processes.css">
+  <script src="/static/processes.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <a class="brand" href="/">LSDFMS <span class="brand-divider"></span><span class="brand-module">Motor CDR</span></a>
+      <nav aria-label="Navegación principal">
+        <a href="/">Consola CDR</a>
+        <a href="/processes" aria-current="page">Procesos</a>
+      </nav>
+      <span id="connection" class="badge dot" role="status">Conectando</span>
+    </div>
+  </header>
+  <main id="main" class="frame processes">
+    <div class="page-intro">
+      <h1>Dentro del motor</h1>
+      <p>Operaciones reales, fases e hilos. Observe en vivo o recorra una ejecución registrada, sin ralentizar el motor.</p>
+    </div>
+    <p id="feedback" class="notice" role="status" hidden></p>
+    <section class="panel" aria-labelledby="control-title">
+      <header class="section-head"><h2 id="control-title">Control de la demostración</h2><span id="mode" class="badge">—</span></header>
+      <div class="process-body">
+        <p id="control-help" class="muted">Consultando configuración…</p>
+        <div class="process-controls">
+          <label>Clave de demostración <input id="admin-token" type="password" autocomplete="off" placeholder="No se guarda en el navegador"></label>
+          <button id="toggle-mode" type="button" disabled>Activar modo manual</button>
+          <button id="run-index" type="button" disabled>Ejecutar INDEX</button>
+          <button id="run-pack" type="button" disabled>Ejecutar PACK + INDEX</button>
+        </div>
+        <p class="muted">El modo manual es global: pausa futuros ciclos automáticos, no el proceso en curso. PACK modifica archivos y vuelve obsoletas las ubicaciones anteriores.</p>
+      </div>
+      <dl class="metrics process-metrics">
+        <div><dt>Activos / borrados lógicos</dt><dd id="record-count">—</dd></div>
+        <div><dt>Datos / índice</dt><dd id="versions">—</dd></div>
+        <div><dt>Cola de mutaciones</dt><dd id="queue">—</dd></div>
+        <div><dt>Heap usado / máximo</dt><dd id="heap">—</dd></div>
+      </dl>
+    </section>
+    <div class="process-layout">
+      <section class="panel" aria-labelledby="history-title">
+        <header class="section-head"><h2 id="history-title">Ejecuciones</h2><button id="follow" type="button">Seguir última</button></header>
+        <p class="process-body muted">Últimas 20 operaciones de esta instancia. El historial se pierde al reiniciar.</p>
+        <div id="history" class="history"><p class="process-body">Sin ejecuciones registradas.</p></div>
+      </section>
+      <section class="panel" aria-labelledby="operation-title">
+        <header class="section-head"><h2 id="operation-title">Seleccione una ejecución</h2><span id="view-mode" class="badge">En vivo</span></header>
+        <div class="process-body">
+          <p id="operation-summary" class="muted"></p>
+          <div class="process-controls">
+            <button id="replay" type="button" disabled>Repetir fases</button>
+            <button id="previous" type="button" disabled>Anterior</button>
+            <button id="next" type="button" disabled>Siguiente</button>
+            <button id="live" type="button" disabled>Ver ejecución completa</button>
+          </div>
+          <p id="explanation" class="explanation" aria-live="polite">Las fases se registran en el servidor, incluso si ocurren entre dos consultas de la pantalla.</p>
+          <div id="lanes" class="lanes"></div>
+          <h3>Antes y después</h3>
+          <div id="comparison" class="table-wrap"></div>
+          <h3>Cronología real</h3>
+          <p class="muted">Tiempos desde la solicitud de ejecución. La separación entre eventos de un mismo carril aproxima su duración; no se suman fases concurrentes.</p>
+          <ol id="events" class="events"></ol>
+        </div>
+      </section>
+    </div>
+    <section class="panel process-body guide">
+      <h2>Guion para explicar los conceptos</h2>
+      <ol>
+        <li>Active modo manual e inserte registros desde la consola CDR: aparecen en el delta, aunque el índice esté desactualizado.</li>
+        <li>Borre uno: deja de aparecer en las búsquedas, pero sigue ocupando disco.</li>
+        <li>Ejecute INDEX: actualiza los índices sin compactar datos ni cambiar offsets.</li>
+        <li>Ejecute PACK + INDEX: elimina físicamente los borrados, unifica archivos y reconstruye referencias.</li>
+      </ol>
+      <p class="muted">PACK web es secuencial; INDEX trabaja con un hilo por columna. La concurrencia no implica disponer de tres CPU. Heap no es RSS; los tamaños son bytes lógicos, no tráfico físico de disco. Esta vista no es un benchmark de escalabilidad.</p>
+      <p class="muted">Laboratorio comparativo secuencial/paralelo: pendiente de una siguiente entrega sobre copias aisladas.</p>
+    </section>
+  </main>
+</body>
+</html>

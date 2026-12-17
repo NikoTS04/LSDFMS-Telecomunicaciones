@@ -15,6 +15,7 @@ import java.util.List;
 public final class SequentialEngine {
     public static final String INDEX_NAME = "index_phone.idx";
     private final Operations operations;
+    private final ProcessObserver observer;
 
     /** Punto de inyección de fallos de I/O, visible solo dentro del paquete. */
     interface Operations {
@@ -57,7 +58,12 @@ public final class SequentialEngine {
     }
 
     SequentialEngine(Operations operations) {
+        this(operations, ProcessObserver.NONE);
+    }
+
+    SequentialEngine(Operations operations, ProcessObserver observer) {
         this.operations = operations;
+        this.observer = observer;
     }
 
     public record PackStats(long bytesBefore, long bytesAfter, long activeRecords) {
@@ -99,7 +105,7 @@ public final class SequentialEngine {
         return PackMaintenance.execute(access, recovery, 1,
                 operations, PackMaintenance::sequential, (root, sources) ->
                         new ColumnIndexBuilder(new ParallelEngine.Scanner() { }, operations)
-                                .buildLocked(root, sources));
+                                .withObserver(observer).buildLocked(root, sources), observer);
     }
 
     /** Llamador posee el bloqueo; también se usa mientras el marcador sigue activo. */

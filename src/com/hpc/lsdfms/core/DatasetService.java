@@ -85,7 +85,8 @@ public final class DatasetService implements AutoCloseable {
 
     private final DatasetAccess access;
     private final RecordWriter writer;
-    private final SequentialEngine engine;
+    private final SequentialEngine.Operations operations;
+    private final OperationJournal journal = new OperationJournal();
     private final Path marker;
     private int files;
     private final SyncQueue<Request> queue;
@@ -126,7 +127,7 @@ public final class DatasetService implements AutoCloseable {
         this.access = DatasetAccess.acquire(directory);
         try {
             this.writer = new RecordWriter(access);
-            this.engine = new SequentialEngine(operations);
+            this.operations = operations;
             this.marker = access.directory().resolve(DatasetAccess.MAINTENANCE_NAME);
             var sources = DatasetFiles.list(access.directory());
             this.files = sources.size();
@@ -137,7 +138,16 @@ public final class DatasetService implements AutoCloseable {
             }
             needsRecover = Files.exists(marker, LinkOption.NOFOLLOW_LINKS);
             if (!needsRecover) {
-                new ColumnIndexBuilder().buildLocked(access);
+                OperationJournal.Run run = journal.begin("INDEX", "startup");
+                run.phase("acquired", "engine");
+                run.before(fileMetrics());
+                try {
+                    new ColumnIndexBuilder().withObserver(run).buildLocked(access);
+                    run.finish(fileMetrics(), null);
+                } catch (IOException | RuntimeException | Error e) {
+                    run.finish(fileMetrics(), e);
+                    throw e;
+                }
             }
         } catch (IOException | RuntimeException e) {
             try {
@@ -148,7 +158,8 @@ public final class DatasetService implements AutoCloseable {
             throw e;
         }
         this.queue = new SyncQueue<>(DEFAULT_QUEUE_CAPACITY);
-        this.worker = new MaintenanceWorker(this::runMaintenanceCycle, this::automaticDue, debounceMs);
+        this.worker = new MaintenanceWorker(origin -> runCycle(false, origin),
+                () -> runCycle(true, "manual"), this::automaticDue, debounceMs);
         this.applier = new Thread(this::applyLoop, "lsdfms-applier");
         this.applier.setDaemon(true);
         this.applier.start();
@@ -468,6 +479,56 @@ public final class DatasetService implements AutoCloseable {
         worker.request();
     }
 
+    public void requestIndex() {
+        worker.requestIndex();
+    }
+
+    public void manualMaintenance(boolean manual) {
+        worker.manual(manual);
+    }
+
+    /** Solo memoria: responde incluso mientras PACK posee el bloqueo de escritura. */
+    public Map<String, Object> processes() {
+        Runtime runtime = Runtime.getRuntime();
+        return Map.of("manual", worker.manual(), "busy", worker.isBusy(),
+                "heapUsedBytes", runtime.totalMemory() - runtime.freeMemory(),
+                "heapMaxBytes", runtime.maxMemory(), "operations", journal.snapshot());
+    }
+
+    /** Metadatos de archivos, no un escaneo de registros; llamador posee guard o abre el servicio. */
+    private Map<String, Object> fileMetrics() {
+        Map<String, Object> out = new HashMap<>();
+        synchronized (state) {
+            out.put("totalRecords", totalRecords);
+            out.put("activeRecords", totalRecords - deletedRecords);
+            out.put("deletedRecords", deletedRecords);
+            out.put("dataVersion", dataVersion);
+            out.put("indexVersion", indexVersion);
+            out.put("deltaRecords", delta.size());
+        }
+        try {
+            var sources = DatasetFiles.list(access.directory());
+            long bytes = 0;
+            for (var source : sources) {
+                bytes += Files.size(source.path());
+            }
+            out.put("dataBytes", bytes);
+            out.put("files", sources.size());
+            Map<String, Object> indexes = new HashMap<>();
+            for (ColumnIndex column : ColumnIndex.values()) {
+                Path path = access.directory().resolve(column.fileName());
+                if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    long size = Files.size(path);
+                    indexes.put(column.columnName(), Map.of("bytes", size, "entries", size / 20));
+                }
+            }
+            out.put("indexes", indexes);
+        } catch (IOException e) {
+            out.put("ioAvailable", false);
+        }
+        return out;
+    }
+
     /** Espera a que no haya mantenimiento en curso, solicitado ni automático pendiente. */
     public boolean awaitMaintenanceIdle(long timeoutMs) throws InterruptedException {
         return worker.awaitIdle(timeoutMs);
@@ -479,10 +540,22 @@ public final class DatasetService implements AutoCloseable {
         }
     }
 
-    private void runMaintenanceCycle() {
+    private void runCycle(boolean indexOnly, String origin) {
         long started = System.nanoTime();
+        OperationJournal.Run run = journal.begin(indexOnly ? "INDEX" : "PACK + INDEX", origin);
         guard.acquireWrite();
         try {
+            run.phase("acquired", "engine");
+            run.before(fileMetrics());
+            if (indexOnly) {
+                new ColumnIndexBuilder().withObserver(run).buildLocked(access);
+                synchronized (state) {
+                    indexVersion = dataVersion;
+                    delta.clear();
+                }
+                run.finish(fileMetrics(), null);
+                return;
+            }
             referenceVersion = UUID.randomUUID().toString();
             long captured;
             long totalBefore;
@@ -491,7 +564,8 @@ public final class DatasetService implements AutoCloseable {
                 totalBefore = totalRecords;
             }
             boolean recovery = Files.exists(marker, LinkOption.NOFOLLOW_LINKS);
-            SequentialEngine.PackStats stats = engine.packLocked(access, recovery);
+            SequentialEngine.PackStats stats = new SequentialEngine(operations, run)
+                    .packLocked(access, recovery);
             long durationMs = (System.nanoTime() - started) / 1_000_000L;
             synchronized (state) {
                 indexVersion = captured; // Con acceso exclusivo, el delta completo entró al índice.
@@ -504,11 +578,15 @@ public final class DatasetService implements AutoCloseable {
                 lastMaintenance = new LastMaintenance(System.currentTimeMillis(), durationMs,
                         totalBefore - stats.activeRecords(), INDEX_NAMES);
             }
+            run.finish(fileMetrics(), null);
         } catch (Throwable t) {
             synchronized (state) {
-                needsRecover = true;
+                if (!indexOnly) {
+                    needsRecover = true;
+                }
                 maintenanceError = t.toString();
             }
+            run.finish(fileMetrics(), t);
         } finally {
             guard.releaseWrite();
         }

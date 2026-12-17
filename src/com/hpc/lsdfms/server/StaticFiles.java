@@ -20,6 +20,10 @@ public final class StaticFiles {
         return serve("index.html");
     }
 
+    public HttpResponse processes(HttpRequest request) throws IOException {
+        return serve("processes.html");
+    }
+
     public HttpResponse file(HttpRequest request) throws IOException {
         return serve(request.path().substring(PREFIX.length()));
     }

@@ -54,8 +54,10 @@ public final class ServeCommand {
         DatasetService service = DatasetService.open(directory, debounce);
         Router router = new Router();
         new ApiRoutes(service).register(router);
+        new ProcessRoutes(service).register(router);
         StaticFiles files = new StaticFiles(web);
         router.route("GET", "/", files::index);
+        router.route("GET", "/processes", files::processes);
         router.prefix(StaticFiles.PREFIX, files::file);
         HttpServer server = new HttpServer(host, port, router, 15_000);
         int bound;

@@ -1,6 +1,7 @@
 """Servidor HTTP (ServerSocket, hilo por conexión): API, estáticos, errores y concurrencia."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import signal
@@ -32,7 +33,7 @@ class ServerTest(unittest.TestCase):
 
     # ------------------------------------------------------------ utilidades
 
-    def start_server(self):
+    def start_server(self, admin_token=None):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         data = Path(temp.name) / "data"
@@ -41,10 +42,14 @@ class ServerTest(unittest.TestCase):
         subprocess.run(["python3", str(ROOT / "scripts" / "generate_cdr.py"), "--output", str(data),
                         "--files", "2", "--records-per-file", "100", "--seed", "7"],
                        check=True, capture_output=True, text=True)
+        env = dict(os.environ)
+        env.pop("LSDFMS_ADMIN_TOKEN", None)
+        if admin_token is not None:
+            env["LSDFMS_ADMIN_TOKEN"] = admin_token
         proc = subprocess.Popen(
             ["java", "-cp", self.classes.name, "com.hpc.lsdfms.Main", "serve", str(data),
              "--port", "0", "--web", str(ROOT / "web"), "--debounce-ms", "600000"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
             # Un padre en segundo plano puede heredar SIGINT ignorado; se restablece para el hook.
             preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         self.addCleanup(self.stop, proc)
@@ -351,6 +356,57 @@ class ServerTest(unittest.TestCase):
                      "/static//etc/passwd", "/static/..\\Makefile"):
             self.assertEqual(self.call("GET", path)[0], 404, path)
         self.assertEqual(self.raw(b"GET /static/../Makefile HTTP/1.1\r\n\r\n")[:12], b"HTTP/1.1 404")
+
+    def test_process_panel_readonly_without_configured_token(self):
+        self.start_server()
+        panel = self.api("GET", "/api/processes")
+        self.assertFalse(panel["controlsEnabled"])
+        self.assertFalse(panel["manual"])
+        self.assertEqual(panel["operations"][0]["origin"], "startup")
+        self.assertEqual(panel["operations"][0]["status"], "completed")
+        self.error("POST", "/api/processes/index", 503, body={})
+        self.error("POST", "/api/processes/mode", 503, body={"manual": True})
+        for path in ("/processes", "/static/processes.js", "/static/processes.css"):
+            self.assertEqual(self.call("GET", path)[0], 200, path)
+
+    def test_process_panel_controls_and_manual_index(self):
+        self.start_server(admin_token="local-test-secret")
+        self.error("POST", "/api/processes/index", 403, body={})
+        self.assertTrue(self.api("GET", "/api/processes")["controlsEnabled"])
+        headers = {"Authorization": "Bearer local-test-secret", "Content-Type": "application/json"}
+        def control(path, body, expected):
+            code, _, raw = self.call("POST", "/api/processes/" + path, body, headers=headers)
+            self.assertEqual(code, expected, raw)
+            return json.loads(raw)
+        control("mode", {"manual": "yes"}, 400)
+        control("mode", {"manual": True}, 200)
+        self.assertTrue(self.api("GET", "/api/processes")["manual"])
+        record = self.api("POST", "/api/records", self.record(59987654321), expect=201)["record"]
+        before = self.api("GET", "/api/status")
+        control("index", {}, 202)
+        self.wait_fresh()
+        after = self.api("GET", "/api/status")
+        self.assertEqual(before["files"], after["files"])
+        self.assertEqual(before["deletedRecords"], after["deletedRecords"])
+        found = self.find(record["phone"])[0]
+        self.assertEqual(record["referenceVersion"], found["referenceVersion"])
+        self.assertEqual(record["offset"], found["offset"])
+        operation = self.api("GET", "/api/processes")["operations"][0]
+        self.assertEqual((operation["kind"], operation["status"]), ("INDEX", "completed"))
+        self.assertIn("publish", [e["phase"] for e in operation["events"]])
+        control("pack", {}, 202)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            panel = self.api("GET", "/api/processes")
+            if panel["operations"][0]["kind"] == "PACK + INDEX" and not panel["busy"]:
+                break
+            time.sleep(0.05)
+        else:
+            self.fail("PACK no terminó")
+        self.assertEqual(panel["operations"][0]["status"], "completed")
+        self.assertNotEqual(record["referenceVersion"], self.find(record["phone"])[0]["referenceVersion"])
+        control("mode", {"manual": False}, 200)
+        self.assertFalse(self.api("GET", "/api/processes")["manual"])
 
     def test_concurrent_clients_keep_counts_consistent(self):
         self.start_server()

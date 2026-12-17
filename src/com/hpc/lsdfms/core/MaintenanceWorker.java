@@ -1,6 +1,7 @@
 package com.hpc.lsdfms.core;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * Hilo de mantenimiento en segundo plano (daemon, creado explícitamente). Se despierta con
@@ -14,13 +15,16 @@ import java.util.function.BooleanSupplier;
  */
 final class MaintenanceWorker {
     private static final long IDLE = Long.MIN_VALUE;
-    private final Runnable cycle;
+    private final Consumer<String> cycle;
+    private final Runnable indexCycle;
     private final BooleanSupplier automatic;
     private final long debounceMs;
     private final Thread thread;
     private boolean requested;
     private boolean active;
     private boolean stopping;
+    private boolean manual;
+    private boolean indexRequested;
     private long lastMutation = System.nanoTime();
 
     /**
@@ -28,8 +32,10 @@ final class MaintenanceWorker {
      * @param automatic {@code true} si el dataset está desactualizado y puede mantenerse solo
      * @param debounceMs espera tras la última mutación antes de un ciclo automático
      */
-    MaintenanceWorker(Runnable cycle, BooleanSupplier automatic, long debounceMs) {
+    MaintenanceWorker(Consumer<String> cycle, Runnable indexCycle,
+            BooleanSupplier automatic, long debounceMs) {
         this.cycle = cycle;
+        this.indexCycle = indexCycle;
         this.automatic = automatic;
         this.debounceMs = debounceMs;
         this.thread = new Thread(this::loop, "lsdfms-maintenance");
@@ -48,8 +54,29 @@ final class MaintenanceWorker {
 
     /** Solicita un ciclo inmediato (las solicitudes repetidas se funden en una). */
     synchronized void request() {
+        if (active || requested) {
+            return;
+        }
         requested = true;
         notifyAll();
+    }
+
+    synchronized void requestIndex() {
+        if (stopping || active || requested) {
+            throw new IllegalStateException("Hay una operación pendiente o en ejecución");
+        }
+        indexRequested = true;
+        requested = true;
+        notifyAll();
+    }
+
+    synchronized void manual(boolean value) {
+        manual = value;
+        notifyAll();
+    }
+
+    synchronized boolean manual() {
+        return manual;
     }
 
     synchronized boolean isActive() {
@@ -64,7 +91,7 @@ final class MaintenanceWorker {
     /** Espera a que no haya ciclo en curso ni solicitado y nada automático pendiente. */
     synchronized boolean awaitIdle(long timeoutMs) throws InterruptedException {
         long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
-        while (active || requested || automatic.getAsBoolean()) {
+        while (active || requested || (!manual && automatic.getAsBoolean())) {
             long remaining = (deadline - System.nanoTime()) / 1_000_000L;
             if (remaining <= 0) {
                 return false;
@@ -85,6 +112,8 @@ final class MaintenanceWorker {
 
     private void loop() {
         while (true) {
+            boolean index;
+            String origin;
             synchronized (this) {
                 while (!stopping && !requested) {
                     long remaining = remainingDebounceMs();
@@ -100,11 +129,18 @@ final class MaintenanceWorker {
                     notifyAll();
                     return;
                 }
+                index = indexRequested;
+                origin = requested ? "manual" : "automatic";
                 requested = false;
+                indexRequested = false;
                 active = true;
             }
             try {
-                cycle.run();
+                if (index) {
+                    indexCycle.run();
+                } else {
+                    cycle.accept(origin);
+                }
             } catch (RuntimeException | Error e) {
                 // El ciclo registra sus fallos; el hilo sobrevive a cualquier excepción.
             } finally {
@@ -127,7 +163,7 @@ final class MaintenanceWorker {
 
     /** Milisegundos hasta que venza el debounce; {@link #IDLE} si no hay trabajo automático. */
     private long remainingDebounceMs() {
-        if (!automatic.getAsBoolean()) {
+        if (manual || !automatic.getAsBoolean()) {
             return IDLE;
         }
         long elapsedMs = (System.nanoTime() - lastMutation) / 1_000_000L;
