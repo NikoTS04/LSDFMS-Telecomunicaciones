@@ -1,6 +1,7 @@
 package com.hpc.lsdfms.server;
 
 import com.hpc.lsdfms.core.DatasetService;
+import com.hpc.lsdfms.core.Laboratory;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -52,9 +53,11 @@ public final class ServeCommand {
     private static void start(Path directory, String host, int port, Path web, long debounce)
             throws IOException {
         DatasetService service = DatasetService.open(directory, debounce);
+        Laboratory laboratory = new Laboratory(service);
         Router router = new Router();
         new ApiRoutes(service).register(router);
         new ProcessRoutes(service).register(router);
+        new LaboratoryRoutes(laboratory).register(router);
         StaticFiles files = new StaticFiles(web);
         router.route("GET", "/", files::index);
         router.route("GET", "/processes", files::processes);
@@ -64,11 +67,13 @@ public final class ServeCommand {
         try {
             bound = server.start();
         } catch (IOException | RuntimeException e) {
+            laboratory.close();
             service.close();
             throw e;
         }
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.close();
+            laboratory.close();
             try {
                 service.close();
             } catch (IOException e) {

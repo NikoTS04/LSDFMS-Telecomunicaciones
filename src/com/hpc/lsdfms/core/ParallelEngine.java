@@ -24,6 +24,7 @@ public final class ParallelEngine {
     private final int workers;
     private final Scanner scanner;
     private final SequentialEngine.Operations operations;
+    private final ProcessObserver observer;
 
     interface Scanner {
         default long count(Path path) throws IOException {
@@ -65,12 +66,18 @@ public final class ParallelEngine {
     }
 
     ParallelEngine(int workers, Scanner scanner, SequentialEngine.Operations operations) {
+        this(workers, scanner, operations, ProcessObserver.NONE);
+    }
+
+    ParallelEngine(int workers, Scanner scanner, SequentialEngine.Operations operations,
+            ProcessObserver observer) {
         if (workers < 1 || workers > MAX_WORKERS) {
             throw new IllegalArgumentException("Trabajadores deben estar entre 1 y " + MAX_WORKERS);
         }
         this.workers = workers;
         this.scanner = scanner;
         this.operations = operations;
+        this.observer = observer;
     }
 
     public long index(Path directory) throws IOException {
@@ -103,7 +110,7 @@ public final class ParallelEngine {
                 return PackMaintenance.execute(access, recovery, workers, operations,
                         tasks -> run(executor, tasks),
                         (root, files) -> new ColumnIndexBuilder(scanner, operations)
-                                .buildLocked(root, files));
+                                .withObserver(observer).buildLocked(root, files), observer);
             } finally {
                 stopAndJoin(executor);
             }

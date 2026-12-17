@@ -21,7 +21,15 @@
 .events li { padding: .35rem; }
 .events code { color: var(--muted); overflow-wrap: anywhere; }
 .guide ol { padding-left: 1.5rem; }
+.laboratory { margin-block: 1.25rem; }
+.laboratory fieldset { display: flex; gap: .5rem; border: 1px solid var(--line); border-radius: 6px; }
+.laboratory fieldset label { display: flex; gap: .3rem; align-items: center; }
+.lab-chart { display: grid; gap: .5rem; }
+.lab-chart label { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(8rem, 2fr); gap: 1rem; align-items: center; font-size: .85rem; }
+.lab-chart meter { width: 100%; height: 1.25rem; }
+.laboratory pre { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .8rem; }
 @media (max-width: 760px) {
+  .lab-chart label { grid-template-columns: 1fr; gap: .25rem; }
   .process-layout { grid-template-columns: 1fr; }
   .process-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .history { max-height: 14rem; }

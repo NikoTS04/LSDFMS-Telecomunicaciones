@@ -44,6 +44,10 @@ public final class ProcessRoutes {
     }
 
     private void authorize(HttpRequest request) {
+        authorize(request, token);
+    }
+
+    static void authorize(HttpRequest request, String token) {
         if (token == null || token.isBlank()) {
             throw new HttpException(503, "Configure LSDFMS_ADMIN_TOKEN para habilitar los controles");
         }

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/processes.css">
   <script src="/static/processes.js" defer></script>
+  <script src="/static/laboratory.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Ir al contenido</a>
@@ -73,6 +74,33 @@
         </div>
       </section>
     </div>
+    <section class="panel process-body laboratory" aria-labelledby="lab-title">
+      <header class="section-head"><h2 id="lab-title">Laboratorio secuencial / paralelo</h2><span id="lab-state" class="badge">Consultando</span></header>
+      <p>Compara los motores sobre copias idénticas y aisladas. Nunca ejecuta INDEX ni PACK sobre los datos de la consola.</p>
+      <p id="lab-help" class="muted"></p>
+      <form id="lab-form" class="process-controls">
+        <label>Operación <select id="lab-operation"><option value="INDEX">INDEX de teléfono</option><option value="PACK">PACK + tres índices</option></select></label>
+        <label>Repeticiones <select id="lab-repetitions"><option value="3">3</option><option value="1">1 (prueba rápida)</option><option value="2">2</option></select></label>
+        <fieldset><legend>Trabajadores paralelos</legend>
+          <label><input type="checkbox" name="lab-workers" value="1">1</label>
+          <label><input type="checkbox" name="lab-workers" value="2" checked>2</label>
+          <label><input type="checkbox" name="lab-workers" value="4" checked>4</label>
+        </fieldset>
+        <label><input id="lab-deletes" type="checkbox" checked> En PACK, marcar 1 de cada 5 activos como borrado solo en la copia</label>
+        <button id="lab-start" type="submit" disabled>Iniciar comparación</button>
+      </form>
+      <p id="lab-feedback" role="status"></p>
+      <label>Sesión <select id="lab-history" aria-label="Historial del laboratorio"></select></label>
+      <p id="lab-summary" class="explanation">Las preparaciones y verificaciones se realizan fuera del intervalo medido.</p>
+      <div id="lab-chart" class="lab-chart" aria-label="Comparación de tiempos"></div>
+      <div id="lab-results" class="table-wrap"></div>
+      <details><summary>Tiempos crudos y validación</summary><div id="lab-raw" class="table-wrap"></div><pre id="lab-integrity"></pre></details>
+      <p class="muted">INDEX compara el índice de teléfono de la CLI, no los tres hilos por columna.
+        PACK mide el ciclo completo y separa compactación de reindexación; ambos motores reconstruyen las tres columnas concurrentemente.
+        Eficiencia = speedup / trabajadores de compactación o INDEX; no es utilización de CPU ni eficiencia global de todos los hilos.</p>
+      <p class="muted">Un proceso JVM de 128 MiB por ejecución, sin calentamientos explícitos. Copias y validaciones quedan fuera de los tiempos; el arranque JVM también queda fuera.
+        El orden rota entre repeticiones. La caché del SO no se vacía y Render comparte CPU: estas cifras son didácticas, no evidencia concluyente de escalabilidad.</p>
+    </section>
     <section class="panel process-body guide">
       <h2>Guion para explicar los conceptos</h2>
       <ol>
@@ -82,7 +110,6 @@
         <li>Ejecute PACK + INDEX: elimina físicamente los borrados, unifica archivos y reconstruye referencias.</li>
       </ol>
       <p class="muted">PACK web es secuencial; INDEX trabaja con un hilo por columna. La concurrencia no implica disponer de tres CPU. Heap no es RSS; los tamaños son bytes lógicos, no tráfico físico de disco. Esta vista no es un benchmark de escalabilidad.</p>
-      <p class="muted">Laboratorio comparativo secuencial/paralelo: pendiente de una siguiente entrega sobre copias aisladas.</p>
     </section>
   </main>
 </body>

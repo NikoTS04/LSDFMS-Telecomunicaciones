@@ -33,7 +33,7 @@ class ServerTest(unittest.TestCase):
 
     # ------------------------------------------------------------ utilidades
 
-    def start_server(self, admin_token=None):
+    def start_server(self, admin_token=None, laboratory=False):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         data = Path(temp.name) / "data"
@@ -44,8 +44,11 @@ class ServerTest(unittest.TestCase):
                        check=True, capture_output=True, text=True)
         env = dict(os.environ)
         env.pop("LSDFMS_ADMIN_TOKEN", None)
+        env.pop("LSDFMS_LAB_ENABLED", None)
         if admin_token is not None:
             env["LSDFMS_ADMIN_TOKEN"] = admin_token
+        if laboratory:
+            env["LSDFMS_LAB_ENABLED"] = "true"
         proc = subprocess.Popen(
             ["java", "-cp", self.classes.name, "com.hpc.lsdfms.Main", "serve", str(data),
              "--port", "0", "--web", str(ROOT / "web"), "--debounce-ms", "600000"],
@@ -366,6 +369,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(panel["operations"][0]["status"], "completed")
         self.error("POST", "/api/processes/index", 503, body={})
         self.error("POST", "/api/processes/mode", 503, body={"manual": True})
+        self.error("POST", "/api/lab/runs", 503, body={})
         for path in ("/processes", "/static/processes.js", "/static/processes.css"):
             self.assertEqual(self.call("GET", path)[0], 200, path)
 
@@ -407,6 +411,92 @@ class ServerTest(unittest.TestCase):
         self.assertNotEqual(record["referenceVersion"], self.find(record["phone"])[0]["referenceVersion"])
         control("mode", {"manual": False}, 200)
         self.assertFalse(self.api("GET", "/api/processes")["manual"])
+
+    def lab_post(self, body, expected=202):
+        code, _, raw = self.call("POST", "/api/lab/runs", body,
+                                headers={"Authorization": "Bearer laboratory-test",
+                                         "Content-Type": "application/json"})
+        self.assertEqual(code, expected, raw)
+        return json.loads(raw)
+
+    def lab_wait(self):
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            panel = self.api("GET", "/api/lab/runs")
+            if not panel["busy"]:
+                return panel["history"][0]
+            time.sleep(0.05)
+        self.fail("El laboratorio no terminó")
+
+    def test_laboratory_index_equivalence_and_isolation(self):
+        self.start_server(admin_token="laboratory-test", laboratory=True)
+        before = self.api("GET", "/api/status")
+        original = {p.name: p.read_bytes() for p in self.dataset.iterdir() if p.suffix in (".dat", ".idx")}
+        body = {"operation": "INDEX", "repetitions": 3, "workers": "1,2,4", "injectDeletes": False}
+        self.error("POST", "/api/lab/runs", 403, body=body)
+        self.lab_post({**body, "workers": "999"}, 400)
+        self.lab_post({**body, "workers": "2,2"}, 400)
+        self.lab_post({**body, "workers": ""}, 400)
+        self.lab_post({**body, "repetitions": 4}, 400)
+        self.lab_post({**body, "operation": "INVALID"}, 400)
+        accepted = self.lab_post(body)
+        self.lab_post(body, 409)
+        result = self.lab_wait()
+        self.assertEqual(result["id"], accepted["id"])
+        self.assertEqual(result["status"], "completed", result)
+        self.assertTrue(result["equivalent"])
+        self.assertEqual(len(result["rows"]), 12)
+        self.assertEqual(len(result["summary"]), 4)
+        self.assertEqual(set(result["indexHashes"]), {"phone"})
+        self.assertEqual(result["heapMiB"], 128)
+        for summary in result["summary"]:
+            rows = [r["elapsedUs"] for r in result["rows"]
+                    if r["mode"] == summary["mode"] and r["workers"] == summary["workers"]]
+            self.assertEqual(summary["medianUs"], sorted(rows)[1])
+            self.assertEqual(summary["samples"], 3)
+        self.assertTrue(all(r["validated"] for r in result["rows"]))
+        self.lab_post(body, 409)  # Pausa posterior, no solo exclusión durante el trabajo.
+        self.assertEqual(self.api("GET", "/api/status"), before)
+        self.assertEqual(original, {p.name: p.read_bytes() for p in self.dataset.iterdir()
+                                    if p.suffix in (".dat", ".idx")})
+        self.assertEqual(self.call("GET", "/static/laboratory.js")[0], 200)
+
+    def test_laboratory_pack_injected_deletes_and_isolation(self):
+        self.start_server(admin_token="laboratory-test", laboratory=True)
+        before = self.api("GET", "/api/status")
+        original = {p.name: p.read_bytes() for p in self.dataset.iterdir() if p.suffix in (".dat", ".idx")}
+        self.lab_post({"operation": "PACK", "repetitions": 1, "workers": "2,4", "injectDeletes": True})
+        result = self.lab_wait()
+        self.assertEqual(result["status"], "completed", result)
+        self.assertGreater(result["injectedDeletes"], 0)
+        self.assertGreater(result["reclaimedBytes"], 0)
+        self.assertEqual(result["dataBytes"] - result["packedBytes"], result["reclaimedBytes"])
+        self.assertTrue(result["equivalent"])
+        self.assertEqual(len(result["rows"]), 3)
+        self.assertEqual(set(result["indexHashes"]), {"phone", "timestamp", "size"})
+        self.assertTrue(all(r["packUs"] > 0 and r["indexUs"] > 0 for r in result["rows"]))
+        self.assertEqual(result["activeRecords"] + result["injectedDeletes"], before["activeRecords"])
+        self.assertEqual(self.api("GET", "/api/status"), before)
+        self.assertEqual(original, {p.name: p.read_bytes() for p in self.dataset.iterdir()
+                                    if p.suffix in (".dat", ".idx")})
+
+    def test_laboratory_disabled_fails_safely(self):
+        self.start_server(admin_token="laboratory-test")
+        self.assertFalse(self.api("GET", "/api/lab/runs")["enabled"])
+        body = {"operation": "INDEX", "repetitions": 1, "workers": "2", "injectDeletes": False}
+        self.lab_post(body, 503)
+
+    def test_laboratory_oversize_reports_failed(self):
+        self.start_server(admin_token="laboratory-test", laboratory=True)
+        # Fixture propia: la admisión debe rechazar por tamaño antes de copiar o escanear.
+        source = self.dataset / "F_1.dat"
+        with source.open("r+b") as stream:
+            stream.truncate(17 * 1024 * 1024)
+        self.lab_post({"operation": "INDEX", "repetitions": 1, "workers": "2", "injectDeletes": False})
+        result = self.lab_wait()
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("16 MiB", result["error"])
+        self.assertEqual(result["rows"], [])
 
     def test_concurrent_clients_keep_counts_consistent(self):
         self.start_server()

@@ -487,6 +487,34 @@ public final class DatasetService implements AutoCloseable {
         worker.manual(manual);
     }
 
+    /** Copia coherente y acotada para el laboratorio; no copia índices ni marcadores. */
+    public long laboratorySnapshot(Path destination, long maxBytes) throws IOException {
+        guard.acquireRead();
+        try {
+            access.requireReady();
+            var sources = DatasetFiles.list(access.directory());
+            if (sources.size() > 64) {
+                throw new IOException("Laboratorio limitado a 64 archivos");
+            }
+            long bytes = 0;
+            for (var source : sources) {
+                bytes = Math.addExact(bytes, Files.size(source.path()));
+                if (bytes > maxBytes) {
+                    throw new IOException("Dataset supera el límite de 16 MiB del laboratorio");
+                }
+            }
+            if (Files.getFileStore(destination).getUsableSpace() < bytes * 8 + 16 * 1024 * 1024) {
+                throw new IOException("Espacio libre insuficiente para copias y temporales");
+            }
+            for (var source : sources) {
+                Files.copy(source.path(), destination.resolve(source.path().getFileName()));
+            }
+            return bytes;
+        } finally {
+            guard.releaseRead();
+        }
+    }
+
     /** Solo memoria: responde incluso mientras PACK posee el bloqueo de escritura. */
     public Map<String, Object> processes() {
         Runtime runtime = Runtime.getRuntime();

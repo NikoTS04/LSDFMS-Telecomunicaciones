@@ -267,9 +267,73 @@ Los POST requieren `Authorization: Bearer <LSDFMS_ADMIN_TOKEN>`.
 completa del servicio: esos endpoints siguen permitiendo modificar datos.
 No publicar información real ni considerar el modo manual un control de acceso.
 
-El laboratorio comparativo sobre copias aisladas queda pendiente; el panel
-actual no calcula speedup, eficiencia, CPU ni I/O físico. Heap no es RSS.
 Los observadores de fases no modifican los algoritmos ni introducen pausas.
+Heap no es RSS; no se mide CPU ni I/O físico.
+
+### Laboratorio comparativo
+
+En la misma pestaña **Procesos**, el laboratorio compara INDEX de teléfono
+secuencial/paralelo por rangos, o PACK + los tres índices. Está deshabilitado
+por defecto. En Render configure:
+
+```text
+LSDFMS_ADMIN_TOKEN=<clave larga aleatoria>
+LSDFMS_LAB_ENABLED=true
+```
+
+Introduzca la clave en el panel, elija operación, trabajadores (1/2/4) y de 1 a
+3 repeticiones. Siempre se incluye un baseline secuencial. Se muestran tiempos
+crudos, mediana, speedup y eficiencia respecto a los trabajadores configurados.
+Un valor menor que 1 de speedup significa que el paralelo fue más lento.
+
+Seguridad y límites:
+
+- Una sola sesión por instancia; pausa obligatoria de 10 segundos entre sesiones.
+- Snapshot coherente bajo bloqueo de lectura, limitado a **16 MiB / 64 archivos**.
+  Tras copiarlo, el dataset principal vuelve a estar disponible normalmente.
+- Cada medición recibe una copia nueva del mismo snapshot, sin índices anteriores.
+  Las copias y los temporales propios se eliminan también al fallar.
+- Una JVM hija a la vez con **heap máximo de 128 MiB**, opciones de indexación
+  controladas y timeout de **60 segundos por ejecución**. Los hijos no heredan
+  `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` ni `JDK_JAVA_OPTIONS`.
+- Cinco resultados en memoria; se pierden al reiniciar Render.
+- Para demostrar recuperación de espacio, PACK permite marcar **uno de cada cinco
+  activos como borrado únicamente en el snapshot**. El mismo snapshot modificado
+  alimenta todos los motores y repeticiones. Nunca se marcan CDR del dataset principal.
+
+La validación, fuera del intervalo medido, recorre completamente los índices:
+comprueba tamaño/conteo, orden de tuplas y cada referencia contra la cabecera
+activa. También compara los SHA-256 de los índices entre motores. INDEX debe
+conservar los hashes de los datos; PACK debe producir un único `F_1.dat` cuyo hash
+coincida con la concatenación de los bytes activos originales. Se informa fallo
+si alguna comprobación no coincide.
+
+Los tiempos se toman **dentro del proceso hijo**: incluyen bloqueo, trabajo del
+motor, escrituras y publicación; excluyen arranque JVM, copias y verificaciones.
+PACK separa sus fases previas a INDEX del tiempo de reindexación. Ambos motores
+PACK reconstruyen las tres columnas concurrentemente; no es una comparación
+de dos ciclos completamente mono/multihilo. La eficiencia mostrada es
+`speedup / trabajadores configurados`, no utilización de CPU.
+
+No hay calentamientos explícitos; el orden de los motores rota por repetición,
+pero no se limpia la caché del SO. Render Free comparte CPU: los resultados son
+didácticos y no certifican escalabilidad ni rendimiento masivo.
+
+API:
+
+- `GET /api/lab/runs`: disponibilidad, límites e historial/progreso.
+- `POST /api/lab/runs`: requiere Bearer y laboratorio habilitado; devuelve
+  `202 {"id":"..."}`. Ejemplo de cuerpo:
+
+```json
+{"operation":"PACK","repetitions":3,"workers":"1,2,4","injectDeletes":true}
+```
+
+`workers` usa texto CSV para conservar el contrato del analizador JSON plano
+existente. Parámetros inválidos producen 400; clave incorrecta 403; sesión activa
+o pausa entre sesiones 409; laboratorio deshabilitado 503. Un snapshot demasiado
+grande o un error de ejecución se informa como sesión `failed`, con sus resultados
+parciales y sin declarar equivalencia.
 
 La imagen compila con JDK 17 y ejecuta con JRE 17, como usuario no privilegiado
 (UID/GID 10001). No incluye datasets locales ni resultados de benchmarks.
