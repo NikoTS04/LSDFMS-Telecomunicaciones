@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Servicio en proceso sobre un dataset: posee un único {@link DatasetAccess} durante toda su
@@ -48,7 +49,8 @@ import java.util.Map;
  * mantienen de forma incremental (alta: total+1; baja: borrados+1; actualización: ambos);
  * tras PACK, total pasa a ser los activos y borrados a cero.
  *
- * <p><b>Apertura.</b> Si no existen los tres índices y no hay marcador, se construyen. Si hay
+ * <p><b>Apertura.</b> Sin marcador se reconstruyen los tres índices: el delta no persiste
+ * en memoria tras un reinicio y los índices existentes pueden estar desactualizados. Si hay
  * marcador de mantenimiento pendiente se marca {@code needsRecover}: las operaciones sobre
  * el dataset fallan hasta que {@link #requestMaintenance()} ejecuta la recuperación.
  */
@@ -58,7 +60,8 @@ public final class DatasetService implements AutoCloseable {
 
     /** Vista de un registro tal como la expone la API. */
     public record RecordView(int fileId, long offset, long phone, long timestamp, int payloadLen,
-            String service, int cell, int duration, String roaming, String source) { }
+            String service, int cell, int duration, String roaming, String source,
+            String referenceVersion) { }
 
     public record SearchResult(long indexVersion, List<RecordView> results, boolean truncated) { }
 
@@ -87,6 +90,8 @@ public final class DatasetService implements AutoCloseable {
     private int files;
     private final SyncQueue<Request> queue;
     private final ReadWriteGuard guard = new ReadWriteGuard();
+    // Solo se lee/escribe bajo guard. Cambia incluso en PACK sin mutaciones y al reabrir.
+    private String referenceVersion = UUID.randomUUID().toString();
     private final MaintenanceWorker worker;
     private final Thread applier;
     // Todo el estado siguiente se protege con el monitor "state". Nunca se invoca al
@@ -131,7 +136,7 @@ public final class DatasetService implements AutoCloseable {
                 deletedRecords += stats.deleted();
             }
             needsRecover = Files.exists(marker, LinkOption.NOFOLLOW_LINKS);
-            if (!needsRecover && missingIndexes()) {
+            if (!needsRecover) {
                 new ColumnIndexBuilder().buildLocked(access);
             }
         } catch (IOException | RuntimeException e) {
@@ -193,6 +198,32 @@ public final class DatasetService implements AutoCloseable {
     public long deleteChecked(int fileId, long offset, long expectedPhone, long timeoutMs)
             throws InterruptedException, ResultSlot.FailedException, ResultSlot.TimedOutException {
         return submit(() -> applyDelete(fileId, offset, expectedPhone), timeoutMs);
+    }
+
+    /** API remota: valida la generación de offsets al aplicar, no al encolar. */
+    public MutationResult updateReferenced(int fileId, long offset, String expectedVersion,
+            long phone, long timestamp, CdrPayload payload, long timeoutMs)
+            throws InterruptedException, ResultSlot.FailedException, ResultSlot.TimedOutException {
+        return submit(() -> {
+            requireReference(expectedVersion);
+            return applyUpdate(fileId, offset, null, phone, timestamp, payload);
+        }, timeoutMs);
+    }
+
+    /** Como updateReferenced, para baja lógica. */
+    public long deleteReferenced(int fileId, long offset, String expectedVersion, long timeoutMs)
+            throws InterruptedException, ResultSlot.FailedException, ResultSlot.TimedOutException {
+        return submit(() -> {
+            requireReference(expectedVersion);
+            return applyDelete(fileId, offset, null);
+        }, timeoutMs);
+    }
+
+    private void requireReference(String expectedVersion) throws IOException {
+        access.requireReady();
+        if (!referenceVersion.equals(expectedVersion)) {
+            throw new IllegalStateException("Referencia obsoleta; vuelva a buscar el registro");
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -420,13 +451,14 @@ public final class DatasetService implements AutoCloseable {
         return new RecordView(hit.fileId(), hit.offset(), hit.phone(), hit.timestamp(),
                 hit.payloadLen(), payload == null ? "" : payload.service(),
                 payload == null ? 0 : payload.cell(), payload == null ? 0 : payload.duration(),
-                payload == null ? "" : payload.roaming(), source);
+                payload == null ? "" : payload.roaming(), source, referenceVersion);
     }
 
-    private static RecordView view(RecordWriter.Location at, long phone, long timestamp,
+    private RecordView view(RecordWriter.Location at, long phone, long timestamp,
             int length, CdrPayload payload, String source) {
         return new RecordView(at.fileId(), at.offset(), phone, timestamp, length,
-                payload.service(), payload.cell(), payload.duration(), payload.roaming(), source);
+                payload.service(), payload.cell(), payload.duration(), payload.roaming(), source,
+                referenceVersion);
     }
 
     // ---------------------------------------------------------------- mantenimiento
@@ -451,6 +483,7 @@ public final class DatasetService implements AutoCloseable {
         long started = System.nanoTime();
         guard.acquireWrite();
         try {
+            referenceVersion = UUID.randomUUID().toString();
             long captured;
             long totalBefore;
             synchronized (state) {
@@ -509,16 +542,6 @@ public final class DatasetService implements AutoCloseable {
         synchronized (state) {
             return maintenanceError;
         }
-    }
-
-    private boolean missingIndexes() {
-        for (ColumnIndex column : ColumnIndex.values()) {
-            if (!Files.isRegularFile(access.directory().resolve(column.fileName()),
-                    LinkOption.NOFOLLOW_LINKS)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- cierre

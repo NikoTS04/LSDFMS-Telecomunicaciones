@@ -347,6 +347,7 @@ async function operate(title, action) {
   } catch (error) {
     log(title + " · Error", error.message, before, before, true);
     notify(error.message, "error");
+    if (lastSearch) searchNeedsRefresh = true;
   } finally {
     busy = false;
     updateControls();
@@ -394,7 +395,8 @@ function startEdit(record) {
     notify("La fecha del registro está fuera del intervalo que admite el navegador.", "error");
     return;
   }
-  editing = { fileId: record.fileId, offset: record.offset, version: resultVersion };
+  editing = { fileId: record.fileId, offset: record.offset, version: resultVersion,
+    referenceVersion: record.referenceVersion };
   for (const key of recordFields) {
     byId("record-" + key).value = key === "timestamp" ? timestamp : record[key];
   }
@@ -440,7 +442,8 @@ recordForm.addEventListener("submit", (event) => {
   operate(target ? "Edición" : "Inserción", async () => {
     checkWritable(target?.version);
     const body = recordData();
-    if (target) Object.assign(body, { fileId: target.fileId, offset: target.offset });
+    if (target) Object.assign(body, { fileId: target.fileId, offset: target.offset,
+      referenceVersion: target.referenceVersion });
     const result = await sendMutation(target ? "PUT" : "POST", "records", body);
     resetRecordForm();
     if (lastSearch) searchNeedsRefresh = true;
@@ -464,7 +467,8 @@ deleteDialog.addEventListener("close", () => {
   const { record, version } = selection;
   operate("Eliminación", async () => {
     checkWritable(version);
-    const query = new URLSearchParams({ fileId: record.fileId, offset: record.offset });
+    const query = new URLSearchParams({ fileId: record.fileId, offset: record.offset,
+      referenceVersion: record.referenceVersion });
     const result = await sendMutation("DELETE", "records?" + query.toString());
     if (editing?.fileId === record.fileId && editing.offset === record.offset) resetRecordForm();
     if (lastSearch) searchNeedsRefresh = true;
@@ -531,6 +535,7 @@ function createMockApi() {
   const keyNames = { phone: "phone", timestamp: "timestamp", size: "payloadLen" };
   let dataVersion = 1;
   let indexVersion = 1;
+  let referenceVersion = crypto.randomUUID();
   let lastMaintenance = null;
   let queueDepth = 0;
   let maintenanceRunning = false;
@@ -554,7 +559,7 @@ function createMockApi() {
   }
 
   function view({ deleted, ...record }) {
-    return { ...record, offset: String(record.offset) };
+    return { ...record, offset: String(record.offset), referenceVersion };
   }
 
   function delay(ms) {
@@ -607,11 +612,15 @@ function createMockApi() {
   }
 
   function mutate(method, params, body) {
+    const expected = method === "DELETE" ? params.get("referenceVersion") : body?.referenceVersion;
+    if (method !== "POST" && expected !== referenceVersion) {
+      throw new Error("Referencia obsoleta; vuelva a buscar el registro");
+    }
     if (method === "DELETE") {
       locate(params.get("fileId"), params.get("offset")).deleted = true;
       return { deleted: true, dataVersion: ++dataVersion };
     }
-    const { fileId, offset, ...data } = body;
+    const { fileId, offset, referenceVersion: ignoredVersion, ...data } = body;
     longValue(data.phone, "Teléfono inválido.", 1n);
     if (!Number.isSafeInteger(data.timestamp) || !["VOZ", "SMS", "DATA"].includes(data.service) ||
         !["PE", "CL", "CO", "EC", "US"].includes(data.roaming) ||
@@ -633,6 +642,7 @@ function createMockApi() {
     void enqueue(async () => {
       maintenanceQueued = false;
       maintenanceRunning = true;
+      referenceVersion = crypto.randomUUID();
       const started = Date.now();
       await delay(2000);
       const count = records.length;

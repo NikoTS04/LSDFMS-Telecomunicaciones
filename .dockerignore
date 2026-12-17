@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!src/
+!src/**
+!web/
+!web/**
+!scripts/
+!scripts/generate_cdr.py
+!scripts/docker-entrypoint.sh

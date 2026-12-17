@@ -176,6 +176,7 @@ public final class DatasetServiceTest {
         };
         try (DatasetService service = DatasetService.open(directory, 600_000, operations)) {
             service.insert(555_000_001L, 1_700_000_001L, PAYLOAD, WAIT_MS);
+            var reference = service.search(ColumnIndex.PHONE, 0, Long.MAX_VALUE, 1).results().get(0);
             service.requestMaintenance();
             check(inPack.await(WAIT_MS, TimeUnit.MILLISECONDS), "PACK iniciado");
             check(service.status().maintenanceRunning(), "maintenanceRunning durante PACK");
@@ -188,17 +189,31 @@ public final class DatasetServiceTest {
                 }
             }, "test-submitter");
             submitter.start();
+            Object[] staleOutcome = new Object[1];
+            Thread staleSubmitter = new Thread(() -> {
+                try {
+                    staleOutcome[0] = service.deleteReferenced(reference.fileId(), reference.offset(),
+                            reference.referenceVersion(), WAIT_MS);
+                } catch (Throwable t) {
+                    staleOutcome[0] = t;
+                }
+            }, "test-stale-reference");
+            staleSubmitter.start();
             long deadline = System.nanoTime() + 10_000_000_000L;
             while (service.queueDepth() == 0 && System.nanoTime() < deadline) {
                 Thread.sleep(5);
             }
             Thread.sleep(300);
-            check(service.queueDepth() == 1 && submitter.isAlive() && outcome[0] == null,
+            check(service.queueDepth() == 2 && submitter.isAlive() && outcome[0] == null,
                     "La mutación espera durante PACK");
             check(service.status().dataVersion() == 1, "Sin aplicar aún");
             release.countDown();
             submitter.join(WAIT_MS);
+            staleSubmitter.join(WAIT_MS);
             check(outcome[0] instanceof DatasetService.MutationResult, "Se aplicó: " + outcome[0]);
+            check(staleOutcome[0] instanceof ResultSlot.FailedException failed
+                    && failed.getCause() instanceof IllegalStateException,
+                    "La referencia encolada durante PACK debe rechazarse: " + staleOutcome[0]);
             service.requestMaintenance();
             check(service.awaitMaintenanceIdle(WAIT_MS), "Mantenimiento posterior");
             DatasetService.Status status = service.status();

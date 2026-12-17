@@ -152,7 +152,7 @@ class ServerTest(unittest.TestCase):
         created = self.api("POST", "/api/records", self.record(phone), expect=201)
         record = created["record"]
         self.assertEqual(set(record), {"fileId", "offset", "phone", "timestamp", "payloadLen", "service",
-                                       "cell", "duration", "roaming", "source"})
+                                       "cell", "duration", "roaming", "source", "referenceVersion"})
         self.assertEqual((record["phone"], record["source"], record["service"], record["cell"]),
                          (phone, "delta", "VOZ", 12345))
         self.assertEqual(record["timestamp"], 1700000000123)
@@ -205,7 +205,8 @@ class ServerTest(unittest.TestCase):
         phone = 59900000010
         record = self.api("POST", "/api/records", self.record(phone), expect=201)["record"]
         updated = self.api("PUT", "/api/records", self.record(
-            phone + 1, fileId=record["fileId"], offset=record["offset"], service="SMS"))
+            phone + 1, fileId=record["fileId"], offset=record["offset"], service="SMS",
+            referenceVersion=record["referenceVersion"]))
         self.assertEqual(updated["old"], {"fileId": record["fileId"], "offset": record["offset"]})
         self.assertEqual((updated["record"]["phone"], updated["record"]["service"]), (phone + 1, "SMS"))
         self.assertEqual(self.find(phone), [])
@@ -213,14 +214,65 @@ class ServerTest(unittest.TestCase):
         new = updated["record"]
         # La referencia anterior ya no es válida.
         self.error("PUT", "/api/records", 409, body=self.record(
-            phone, fileId=record["fileId"], offset=record["offset"]))
-        path = f"/api/records?fileId={new['fileId']}&offset={new['offset']}"
+            phone, fileId=record["fileId"], offset=record["offset"],
+            referenceVersion=record["referenceVersion"]))
+        path = (f"/api/records?fileId={new['fileId']}&offset={new['offset']}"
+                f"&referenceVersion={new['referenceVersion']}")
         deleted = self.api("DELETE", path)
         self.assertTrue(deleted["deleted"])
         self.assertGreater(deleted["dataVersion"], updated["dataVersion"])
         self.assertEqual(self.find(phone + 1), [])
         self.error("DELETE", path, 409)
         self.error("DELETE", "/api/records?fileId=99&offset=0", 400)
+
+    def test_stale_references_rejected_after_pack_and_restart(self):
+        proc = self.start_server()
+        old = self.api("GET", "/api/search?col=size&lo=0&hi=1000000")["results"][0]
+        self.api("POST", "/api/maintenance", expect=202)
+        self.wait_fresh()
+        current = self.api("GET", "/api/search?col=size&lo=0&hi=1000000")["results"]
+        fresh = next(r for r in current if r["fileId"] == 1 and r["offset"] == 0)
+        self.assertNotEqual(old["referenceVersion"], fresh["referenceVersion"])
+        before = self.api("GET", "/api/status")["dataVersion"]
+        stale = {**fresh, "referenceVersion": old["referenceVersion"]}
+        self.error("PUT", "/api/records", 409, body=stale)
+        path = f"/api/records?fileId=1&offset=0&referenceVersion={old['referenceVersion']}"
+        self.error("DELETE", path, 409)
+        self.error("PUT", "/api/records", 400,
+                   body={k: v for k, v in fresh.items() if k != "referenceVersion"})
+        self.error("DELETE", "/api/records?fileId=1&offset=0", 400)
+        self.assertEqual(self.api("GET", "/api/status")["dataVersion"], before)
+        # PACK without writes still invalidates offsets (indexVersion need not change).
+        self.api("POST", "/api/maintenance", expect=202)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            rows = self.find(fresh["phone"])
+            if rows and rows[0]["referenceVersion"] != fresh["referenceVersion"]:
+                break
+            time.sleep(0.05)
+        else:
+            self.fail("PACK no invalidó las referencias")
+        self.error("PUT", "/api/records", 409, body=fresh)
+        inserted = self.api("POST", "/api/records", self.record(59900000999), expect=201)["record"]
+        self.stop(proc)
+        restarted = subprocess.Popen(
+            ["java", "-cp", self.classes.name, "com.hpc.lsdfms.Main", "serve",
+             str(self.dataset), "--port", str(self.port), "--web", str(ROOT / "web"),
+             "--debounce-ms", "600000"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(self.stop, restarted)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                self.api("GET", "/api/status")
+                break
+            except OSError:
+                time.sleep(0.05)
+        else:
+            self.fail("No arrancó el servidor")
+        self.error("PUT", "/api/records", 409, body=rows[0])
+        self.assertEqual(len(self.find(inserted["phone"])), 1,
+                         "El delta persistido debe reindexarse al reiniciar")
 
     def test_validation_errors(self):
         self.start_server()
@@ -318,7 +370,8 @@ class ServerTest(unittest.TestCase):
                     assert [(r["fileId"], r["offset"]) for r in found] == [(rec["fileId"], rec["offset"])], found
                     self.api("GET", "/api/status")
                     if i % 2 == 0:
-                        path = f"/api/records?fileId={rec['fileId']}&offset={rec['offset']}"
+                        path = (f"/api/records?fileId={rec['fileId']}&offset={rec['offset']}"
+                                f"&referenceVersion={rec['referenceVersion']}")
                         self.api("DELETE", path)
                         deletes += 1
                         assert self.find(phone) == []

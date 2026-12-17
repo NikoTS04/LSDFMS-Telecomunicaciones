@@ -69,7 +69,8 @@ public final class ApiRoutes {
         Map<String, Object> body = body(request);
         int fileId = (int) rangeField(body, "fileId", 1, Integer.MAX_VALUE);
         long offset = rangeField(body, "offset", 0, Long.MAX_VALUE);
-        var result = service.update(fileId, offset, longField(body, "phone"),
+        var result = service.updateReferenced(fileId, offset, stringField(body, "referenceVersion"),
+                longField(body, "phone"),
                 longField(body, "timestamp"), payload(body), MUTATION_TIMEOUT_MS);
         Map<String, Object> old = new LinkedHashMap<>();
         old.put("fileId", result.previous().fileId());
@@ -84,7 +85,8 @@ public final class ApiRoutes {
     private HttpResponse delete(HttpRequest request) throws Exception {
         int fileId = (int) queryRange(request.query(), "fileId", 1, Integer.MAX_VALUE);
         long offset = queryRange(request.query(), "offset", 0, Long.MAX_VALUE);
-        long version = service.delete(fileId, offset, MUTATION_TIMEOUT_MS);
+        long version = service.deleteReferenced(fileId, offset,
+                requiredQuery(request.query(), "referenceVersion"), MUTATION_TIMEOUT_MS);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("deleted", true);
         out.put("dataVersion", version);
@@ -131,6 +133,7 @@ public final class ApiRoutes {
         out.put("duration", v.duration());
         out.put("roaming", v.roaming());
         out.put("source", v.source());
+        out.put("referenceVersion", v.referenceVersion());
         return out;
     }
 

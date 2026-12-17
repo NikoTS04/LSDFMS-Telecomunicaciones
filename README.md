@@ -210,6 +210,68 @@ obsoleta), 413 (cuerpo mayor de 1 MiB), 431 (cabeceras mayores de 16 KiB), 500 o
 saturada). Tras un mantenimiento los offsets cambian: el cliente debe repetir la búsqueda
 cuando `indexVersion` cambie.
 
+Cada registro devuelto por búsquedas, altas y ediciones incluye `referenceVersion`,
+un token opaco de la generación de ubicaciones. **PUT** requiere ese campo en el
+JSON; **DELETE** lo requiere en la query, junto con `fileId` y `offset`.
+Debe reenviarse el token del registro consultado, no uno obtenido de una consulta
+posterior. El servidor comprueba el token bajo exclusión al aplicar la mutación:
+una referencia anterior a PACK, recuperación o reinicio devuelve **409** sin
+modificar datos; un token omitido devuelve **400**. Repetir la búsqueda antes de
+reintentar. PACK invalida referencias incluso sin cambios en `indexVersion`.
+El token no es una credencial de acceso.
+Al abrir el servicio se reconstruyen los tres índices (salvo mantenimiento
+pendiente), para incluir escrituras persistidas cuyo delta en memoria se perdió
+al reiniciar. Esto añade trabajo de indexación al arranque.
+
+## Docker y despliegue gratuito en Render
+
+La imagen compila con JDK 17 y ejecuta con JRE 17, como usuario no privilegiado
+(UID/GID 10001). No incluye datasets locales ni resultados de benchmarks.
+
+```sh
+docker build -t lsdfms .
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v lsdfms-data:/app/data lsdfms
+```
+
+Abra <http://localhost:8080>. El volumen nombrado conserva los datos al recrear el
+contenedor. Para usar un directorio del host, debe ser escribible por UID 10001.
+No montar el mismo dataset en varias instancias simultáneas.
+
+Configuración por variables:
+
+| Variable | Por defecto | Descripción |
+| --- | --- | --- |
+| `PORT` | `8080` | Puerto HTTP; escucha en `0.0.0.0` dentro del contenedor. |
+| `DATA_DIR` | `/app/data` | Directorio escribible del dataset y temporales. |
+| `INIT_DEMO` | `true` | Copia una muestra sintética de 8 MiB solo si el directorio está vacío (se permite `.gitkeep`). |
+| `JAVA_TOOL_OPTIONS` | `-Xmx256m` | Opciones JVM; el consumo total supera el heap y debe medirse. |
+
+Con `INIT_DEMO=false`, proporcionar un dataset válido antes de arrancar.
+Nunca se sobrescriben archivos existentes ni se elimina un marcador de
+mantenimiento. Si se interrumpe la copia inicial, `.lsdfms-initializing` impide
+arrancar con una muestra parcial: revisar/restaurar ese directorio antes de
+retirar el marcador. Los argumentos extra del contenedor se pasan a `serve`
+(por ejemplo, `--debounce-ms 10000`).
+
+**Render Free — demo desechable, no almacenamiento permanente:**
+
+1. Subir estos archivos a GitHub y crear un **Web Service** desde el repositorio.
+2. Seleccionar lenguaje **Docker**, `Dockerfile` en la raíz y cómputo **Free**.
+3. Dejar que el entrypoint use el `PORT` asignado por Render; no configurar otro
+   comando de arranque. Configurar health check en `/api/status`.
+4. Mantener `INIT_DEMO=true` y usar únicamente registros sintéticos.
+5. Verificar `/`, búsquedas y mantenimiento después del deploy.
+
+Render Free no admite disco persistente: al dormir, reiniciar o redesplegar se
+pierden las modificaciones y se vuelve a copiar la muestra inicial. No sirve para
+conservar CDR reales. `/api/status` comprueba disponibilidad HTTP, pero un 200 no
+garantiza que el dataset esté listo: revisar también `needsRecover`.
+
+**Seguridad pendiente:** la API todavía no tiene autenticación. Antes de exponerla
+a usuarios no confiables, proteger las mutaciones con control de acceso o publicar
+una demo de solo lectura. Docker y `referenceVersion` no resuelven ese requisito.
+
 La API usa milisegundos desde la época Unix para el campo `timestamp` de altas, ediciones y
 respuestas, y para `lo` y `hi` cuando `col=timestamp`. La consola convierte entre la hora
 local del navegador y esos milisegundos. Por ejemplo, `1735689600000` corresponde al
